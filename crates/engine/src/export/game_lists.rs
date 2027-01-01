@@ -212,8 +212,9 @@ fn already_there(
     let scope = Scope { added: ids, ..Scope::default() };
     let request = Request { scope, without: MediaType::ALL.to_vec(), ..plan.request.clone() };
     let catalog = &vault.catalog;
-    let (mut drafts, _) = catalog.read(|| gather(catalog, &request, target, folders, progress))?;
     let common = common_rules(rules);
+    let gathered = catalog.read(|| gather(catalog, &request, target, folders, &common, progress));
+    let (mut drafts, _) = gathered?;
     let version = plan.launcher_version.as_deref();
     consoles::settle(&mut drafts, &plan.places, target, version, &common, &mut Vec::new());
     let mut files = Vec::new();

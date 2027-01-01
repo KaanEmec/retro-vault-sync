@@ -37,15 +37,30 @@ export interface ApiError {
     /** An update or its resume found a card whose mark differs from that of the destination's
      *  last export. `card` has the question. */
     | 'other_card'
+    /** The chosen launcher is no longer in the source. The message names it. */
+    | 'source_changed'
   message: string
   folder?: FolderQuestion
   card?: CardQuestion
+  /** With a problem of a source: the other launchers in its folder, to read instead. */
+  others?: OtherLibrary[]
 }
 
 /** The answer "This is the card" is `moveDestinationHere(destinationId, path)`. */
 export interface CardQuestion {
   destinationId: number
   path: string
+}
+
+/** A launcher that was recognised beside the one that is read or proposed. */
+export interface OtherLibrary {
+  product: string
+  name: string
+  root: string
+  /** The name of its folder, when it is in another one. */
+  place: string | null
+  /** False when the app only recognises it. */
+  canRead: boolean
 }
 
 export interface FolderQuestion {
@@ -55,6 +70,10 @@ export interface FolderQuestion {
   configured: string
   /** A folder that is probably meant. */
   suggestion: string | null
+  /** Where the configured folder really is, when it is here behind a link. */
+  linkTo: string | null
+  /** How many games are there, when they can be left out like artwork. `null`: they are needed. */
+  games: number | null
 }
 
 /** One of them runs at a time. Only the download goes on beside the others. */
@@ -586,6 +605,8 @@ export interface ScanRequest {
   mediaPath: string | null
   /** Answers to `source_folder_missing`: where each configured folder is. */
   folders?: Record<string, string>
+  /** The launcher that the person chose, where the folder holds several. */
+  library?: { product: string; root: string }
 }
 
 /** What the person decided in the import wizard. `scanSource` answers with the usual ones. */
@@ -620,6 +641,8 @@ export interface ImportChoices {
   limit: ImportLimit | null
   /** Save states stay at the source: only battery saves and memory cards are copied. */
   leaveStates?: boolean
+  /** What the pictures of a numbered artwork folder show, by `PlannedArtwork.id`. */
+  artwork: Record<string, MediaType>
 }
 
 /** Everything, a part, or media and details for games that are in the vault. */
@@ -665,6 +688,8 @@ export interface ImportPlan {
   /** Missing or changed files of the vault that the source has. The import puts them back. */
   restoredFiles: number
   media: MediaTotal[]
+  /** Artwork folders that the launcher only numbers, if chosen games have pictures in them. */
+  artwork: PlannedArtwork[]
   systemFiles: string[]
   settings: string[]
   /** Files that aren't copied, by reason. */
@@ -719,6 +744,8 @@ export interface ImportSource {
   support: 'full' | 'games_only'
   /** What `games_only` leaves behind. */
   staysBehind: string[]
+  /** The other launchers in the folder, which this reading leaves out. */
+  others: OtherLibrary[]
 }
 
 /** A folder of the collection. In the wizard it is one system. */
@@ -743,6 +770,20 @@ export interface ImportGroup {
   examples: string[]
   /** Some of its games are taken and it has no system. */
   question: boolean
+}
+
+/** Such as `Artwork1` of HyperSpin, which each person fills with what they like. */
+export interface PlannedArtwork {
+  id: string
+  /** The console as the source names it. */
+  folder: string
+  name: string
+  /** Pictures of the chosen games. */
+  files: number
+  /** Up to three pictures for `sourcePictureUrl`, each with its game. */
+  examples: { picture: number; game: string }[]
+  /** The person's answer. The import waits for it. */
+  kind: MediaType | null
 }
 
 /** Favourites or a custom collection of the source. */
@@ -895,7 +936,7 @@ export interface Destination {
   fileSystem: string | null
   online: boolean
   freeBytes: number | null
-  detected: { targetId: string; name: string; version: string | null; evidence: string[] } | null
+  detected: Detected | null
   problem: DestinationProblem | null
 }
 
@@ -933,6 +974,18 @@ export interface Remembered {
   waiting: { added: number; gone: number; changed: number }
 }
 
+/** The software that a folder is prepared for. */
+export interface Detected {
+  /** `null` when several versions of the product fit, so the person chooses one. */
+  targetId: string | null
+  product: string
+  name: string
+  version: string | null
+  evidence: string[]
+  /** The other launchers in the folder. */
+  others: OtherLibrary[]
+}
+
 export type DestinationProblem =
   | 'offline'
   | 'read_only'
@@ -942,6 +995,8 @@ export type DestinationProblem =
   | 'overlap'
   /** It is, or lies in, the folder of another program, such as Steam's. */
   | 'other_program'
+  /** It is, or lies in, a ready-made pack such as CoinOPS. */
+  | 'ready_made'
   /** The handheld has to start once with this card first. */
   | 'not_prepared'
   /** Recognised, but there are no rules to write it. */
@@ -969,6 +1024,8 @@ export interface ExportTarget {
   product: string
   productName: string
   runsOn: string[]
+  /** It finds artwork by itself, which works best with names of the game database. */
+  nameFromDatabase: boolean
   /** `null` when nobody has tried it on the real thing. */
   tried: { version: string; device: string; date: string } | null
 }
@@ -995,6 +1052,8 @@ export interface ExportRequest {
   scope: ExportScope
   /** Kinds of media to copy. */
   media: MediaType[]
+  /** Name games after the game database. Only for a target with `nameFromDatabase`. */
+  databaseNames?: boolean
   answers: ConflictAnswer[]
   /** Causes of warnings the person accepts, such as a missing BIOS. */
   acceptedRisks: string[]
@@ -1163,6 +1222,8 @@ export interface SavesBackup {
   renamed: RenamedSave[]
   /** Folders left out, because no source settles which saves they hold. */
   leftOut: string[]
+  /** The app doesn’t know where the apps there keep saves, so none were looked for. */
+  noPlace: boolean
   /** Links there, which aren't followed. Saves behind them were not copied. */
   links: string[]
   /** Files with console keys there, which are never copied. */
@@ -1306,10 +1367,10 @@ export interface Loss {
   detail: string | null
 }
 
-/** Games that may not start, grouped by one cause. */
+/** Games that may not start or show as they should, grouped by one cause. */
 export interface ExportWarning {
   id: string
-  cause: 'system_file' | 'file_format' | 'playlist' | 'arcade_set' | 'excluded'
+  cause: 'system_file' | 'file_format' | 'playlist' | 'arcade_set' | 'same_name' | 'excluded'
   text: string
   games: number
   examples: GameRef[]
@@ -1394,6 +1455,8 @@ export interface DiscardPreview {
 }
 
 export interface Report {
+  /** What the person has to know about an export before anything else. */
+  firstLine: string | null
   operation: Operation
   /** Exact root folder. */
   root: string

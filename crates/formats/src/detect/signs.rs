@@ -3,6 +3,7 @@
 
 use super::Found;
 use crate::rules::Sign;
+use crate::systems::numbers;
 use std::collections::HashMap;
 use std::fs::{self, File};
 use std::io::Read;
@@ -49,10 +50,12 @@ impl Probe {
         let mut evidence = Vec::new();
         if let Some(volume) = &sign.volume {
             // A drive is shown as a folder with its name, except on Windows.
-            if root.file_name().is_none_or(|name| name != volume.as_str()) {
+            let name = root.file_name().unwrap_or_default().to_string_lossy();
+            // Many folders are called `games`, so a whole name counts in its own case.
+            if name != volume.as_str() && !(volume.contains('*') && fits(volume, &name)) {
                 return false;
             }
-            evidence.push(volume.clone());
+            evidence.push(name.into_owned());
         }
         for pattern in &sign.all {
             match self.find(root, pattern) {
@@ -67,6 +70,14 @@ impl Probe {
         }
         let file = sign.version_file.as_ref().and_then(|file| self.find(root, file));
         let version = file.and_then(|file| version(&root.join(file)));
+        if let Some(named) = version.as_deref().map(numbers).filter(|named| !named.is_empty()) {
+            let since = sign.since.as_deref().is_some_and(|since| named < numbers(since));
+            let before = sign.before.as_deref().is_some_and(|before| named >= numbers(before));
+            if since || before {
+                return false;
+            }
+        }
+        found.is_weak &= !sign.strong;
         found.version = found.version.take().or(version).or_else(|| sign.version.clone());
         for path in evidence {
             if !found.evidence.contains(&path) {
@@ -84,7 +95,7 @@ impl Probe {
 }
 
 /// `*` stands for any part of a name.
-fn fits(pattern: &str, name: &str) -> bool {
+pub(super) fn fits(pattern: &str, name: &str) -> bool {
     let (pattern, name) = (pattern.to_lowercase(), name.to_lowercase());
     let Some((start, rest)) = pattern.split_once('*') else { return pattern == name };
     let Some(mut name) = name.strip_prefix(start) else { return false };

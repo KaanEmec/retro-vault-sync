@@ -27,7 +27,7 @@ use crate::progress::Progress;
 use crate::vault::Vault;
 use crate::{Error, Result};
 use formats::gamelist::{self, Dialect};
-use formats::minui::parse_map;
+use formats::minui::{Launcher, parse_map};
 use formats::model::{ExportGame, Field, Fields};
 use formats::paths::file_name;
 use formats::rules::{Target, Writer};
@@ -133,7 +133,7 @@ impl Lists {
             let mut app = AppLists { plan: at, games, ours: HashSet::new(), files: HashMap::new() };
             let ours = format!("{}/", vault.id());
             for manifest in records.own() {
-                let games = manifest.newest_all().flat_map(|entry| entry.games.split(' '));
+                let games = manifest.newest_of_all().flat_map(|entry| entry.games.split(' '));
                 app.ours.extend(games.filter(|game| game.starts_with(&ours)).map(String::from));
             }
             for game in app.games.iter().map(|&position| &plan.games[position]) {
@@ -166,7 +166,8 @@ fn in_lists<'a>(target: &'a Target, game: &'a PlannedGame) -> impl Iterator<Item
 
 /// What the lists that the app can read keep of what can come back.
 fn readable(target: &Target) -> Vec<Field> {
-    let in_xml = target.lists.iter().any(|list| list.ends_with(".xml"));
+    let is_gamelist = matches!(target.writer, Writer::Gamelist | Writer::ImgsFolder);
+    let in_xml = is_gamelist && target.lists.iter().any(|list| list.ends_with(".xml"));
     let held = |field: &Field| match target.writer {
         Writer::Minui => *field == Field::Title,
         _ if in_xml => target.fields.get(field).is_some_and(|rule| rule.file.is_none()),
@@ -178,7 +179,7 @@ fn readable(target: &Target) -> Vec<Field> {
 /// The fields of each entry of a list, by the file that it names. `None` when it can't be read.
 fn entries(target: &Target, bytes: &[u8]) -> Option<HashMap<String, Fields>> {
     if target.writer == Writer::Minui {
-        let lines = parse_map(bytes).into_iter();
+        let lines = parse_map(Launcher::of(&target.product), bytes).into_iter();
         return Some(lines.map(|line| (line.file, [(Field::Title, line.title)].into())).collect());
     }
     let list = gamelist::read(bytes, Dialect::of(&target.product)).ok()?;

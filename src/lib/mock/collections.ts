@@ -95,6 +95,7 @@ const es: Omit<T.ImportSource, 'path'> = {
   evidence: ['ES-DE/gamelists', 'ES-DE/downloaded_media'],
   support: 'full',
   staysBehind: [],
+  others: [],
 }
 const folders: Omit<T.ImportSource, 'path'> = {
   product: 'folders',
@@ -103,14 +104,23 @@ const folders: Omit<T.ImportSource, 'path'> = {
   evidence: [],
   support: 'full',
   staysBehind: [],
+  others: [],
 }
-const launchbox: Omit<T.ImportSource, 'path'> = {
-  product: 'launchbox',
-  productName: 'LaunchBox',
+const playnite: Omit<T.ImportSource, 'path'> = {
+  product: 'playnite',
+  productName: 'Playnite',
   version: null,
-  evidence: ['Data/Platforms.xml'],
+  evidence: ['library/database.json'],
   support: 'games_only',
   staysBehind: ['Titles and other edits', 'Favourites', 'Artwork'],
+  others: [],
+}
+const minui: Omit<T.ImportSource, 'path'> = {
+  ...es,
+  product: 'minui',
+  productName: 'MinUI',
+  version: null,
+  evidence: ['.system', 'Roms'],
 }
 
 const skyscraper: Omit<T.ImportSource, 'path'> = {
@@ -120,6 +130,7 @@ const skyscraper: Omit<T.ImportSource, 'path'> = {
   evidence: ['snes/db.xml', 'snes/quickid.xml'],
   support: 'full',
   staysBehind: [],
+  others: [],
 }
 
 const empty = { lists: [], noGameFiles: false, saves: 0, settings: [], excluded: [] }
@@ -129,14 +140,14 @@ const smallDetails = bit('title') | bit('genre') | bit('release_date') | bit('pl
 /** The small sources of v1.0: three games in one folder, or a single file. */
 function small(name: string, withMedia: boolean): Collection {
   const single = /\.\w+$/.test(name)
-  const recognised = name === 'OLD CARD' || name === 'LaunchBox' || single
+  const recognised = name === 'OLD CARD' || name === 'Playnite' || single
   const id = name === 'Cabinet' ? 'arcade' : recognised ? 'snes' : 'Family picks'
   const system = id === 'Family picks' ? null : id
   const media = withMedia ? bit('cover') | bit('screenshot') | bit('video') : 0
   const old = name === 'OLD CARD'
   return {
     ...empty,
-    source: old ? es : name === 'LaunchBox' ? launchbox : folders,
+    source: old ? es : name === 'Playnite' ? playnite : folders,
     groups: [
       {
         id,
@@ -387,7 +398,32 @@ function mediaOnly(): Collection {
   }
 }
 
-export function collectionAt(path: string, withMedia: boolean): Collection {
+/** The launchers on a card for a handheld that starts two of them, beside a third. */
+export function launchersAt(path: string, chosen: string): T.OtherLibrary[] {
+  const launcher = (product: string, name: string, canRead = true) => ({
+    product,
+    name,
+    root: path,
+    place: null,
+    canRead,
+  })
+  if (!path.endsWith('/SHARED CARD')) return []
+  return [
+    launcher('es-de', 'ES-DE'),
+    launcher('minui', 'MinUI'),
+    launcher('retroarch', 'RetroArch', false),
+  ].filter((one) => one.product !== chosen)
+}
+
+/** ES-DE with three games, or MinUI with a single one. */
+function shared(path: string, product: string): Collection {
+  const isMinui = product === 'minui'
+  const collection = small(isMinui ? 'Voyage.sfc' : 'OLD CARD', !isMinui)
+  const source = { ...(isMinui ? minui : es), others: launchersAt(path, product) }
+  return { ...collection, source }
+}
+
+export function collectionAt(path: string, withMedia: boolean, product = 'es-de'): Collection {
   const name = path.split('/').at(-1)!
   const found =
     name === 'BIG CARD'
@@ -398,6 +434,8 @@ export function collectionAt(path: string, withMedia: boolean): Collection {
           ? mediaOnly()
           : name === 'cache'
             ? { ...mediaOnly(), source: skyscraper }
+          : name === 'SHARED CARD'
+            ? shared(path, product)
             : small(name, withMedia || name === 'OLD CARD')
   // One folder can't hold two files of one name.
   const taken = new Set<string>()

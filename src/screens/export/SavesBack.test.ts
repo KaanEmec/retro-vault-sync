@@ -19,6 +19,7 @@ const saves: SavesBackup = {
   missingBytes: 0,
   renamed: [{ gameId: 22, title: 'Orbit', save: 'roms/gba/Orbit (old).srm' }],
   leftOut: ['saves/psx/duckstation'],
+  noPlace: false,
   links: ['Emulation/saves/retroarch'],
   keys: ['saves/switch/prod.keys'],
 }
@@ -80,6 +81,13 @@ test('a backup that brought nothing new has nothing to undo', async () => {
   const { part } = await review({ ...nothing, leftOut: [] })
   expect(part.getByText('Nothing new. The vault has copies of all 4 saves.')).toBeVisible()
   expect(part.queryByRole('button', { name: 'Undo this backup' })).toBeNull()
+})
+
+test('a launcher whose saves the app can’t find is never said to have none', async () => {
+  const nothing = { ...saves, backupId: null, copies: [], asked: [], renamed: [], unreadable: [] }
+  const { part } = await review({ ...nothing, found: 0, inVault: 0, noPlace: true })
+  expect(part.getByText(/^The app doesn’t know where the emulators used there/)).toBeVisible()
+  expect(part.queryByText('No saves there.')).toBeNull()
 })
 
 test('saves that the vault lacks are never said to be there', async () => {

@@ -1,0 +1,165 @@
+platform	system	note
+3DO Interactive Multiplayer	3do	
+Aamber Pegasus	pegasus	
+Acorn Archimedes	archimedes	
+Acorn Atom	atom	
+Acorn Electron	electron	
+Amstrad CPC	amstradcpc	
+Amstrad GX4000	gx4000	
+Android		Shortcuts to apps installed on one Android device. They don't work anywhere else
+APF Imagination Machine	apfm1000	The M-1000 console with its computer add-on. Its games run on the console
+Apple II	apple2	
+Apple IIGS	apple2gs	
+Apple iOS	ios	
+Apple Mac OS	macintosh	
+Arcade	arcade	LaunchBox keeps every arcade system here. Games that other launchers keep apart as cps1, cps2, cps3, fbneo, mame or pcarcade arrive as arcade
+Arduboy	arduboy	
+Atari 2600	atari2600	
+Atari 5200	atari5200	
+Atari 7800	atari7800	
+Atari 800	atari800	
+Atari Jaguar	atarijaguar	
+Atari Jaguar CD	atarijaguarcd	
+Atari Lynx	atarilynx	
+Atari ST	atarist	
+Atari XEGS	atarixe	
+Bally Astrocade	astrocde	
+Bandai Super Vision 8000	sv8000	
+BBC Microcomputer System	bbcmicro	
+Camputers Lynx	camplynx	
+Casio Loopy	loopy	
+Casio PV-1000	pv1000	
+Coleco ADAM	adam	
+ColecoVision	colecovision	
+Commodore 128	c128	
+Commodore 64	c64	
+Commodore Amiga	amiga	Every Amiga model is here. Games that other launchers keep apart as amiga1200 arrive as amiga
+Commodore Amiga CD32	amigacd32	
+Commodore CDTV	cdtv	
+Commodore PET	pet	
+Commodore Plus 4	plus4	
+Commodore VIC-20	vic20	
+Dragon 32/64	dragon32	
+EACA EG2000 Colour Genie	cgenie	
+Elektor TV Games Computer	tvgc	
+Elektronika BK	bk	
+Emerson Arcadia 2001	arcadia	
+Enterprise	enterprise	
+Entex Adventure Vision	advision	
+Epoch Game Pocket Computer	gamepock	
+Epoch Super Cassette Vision	scv	
+Fairchild Channel F	channelf	
+Fujitsu FM Towns Marty	fmtowns	The console of the FM Towns computers, which are here as well
+Fujitsu FM-7	fm7	
+Funtech Super Acan	supracan	
+GamePark GP32	gp32	
+GCE Vectrex	vectrex	
+Hartung Game Master	gmaster	
+Interton VC 4000	vc4000	
+Magnavox Odyssey		The vault has no console for the first Odyssey. Magnavox Odyssey 2 is a platform of its own
+Magnavox Odyssey 2	odyssey2	
+Mattel Aquarius	aquarius	
+Mattel Intellivision	intellivision	
+Mega Duck	megaduck	
+Memotech MTX512	mtx512	
+Microsoft MSX	msx	
+Microsoft MSX2	msx2	
+Microsoft MSX2+	msx2	The vault keeps MSX2+ games with the MSX2
+Microsoft Xbox	xbox	
+Microsoft Xbox 360	xbox360	
+Microsoft Xbox One	xboxone	
+MS-DOS	dos	
+MUGEN	mugen	
+NEC PC-8801	pc88	
+NEC PC-9801	pc98	
+NEC PC-FX	pcfx	
+NEC TurboGrafx-16	pcengine	
+NEC TurboGrafx-CD	pcenginecd	
+Nintendo 3DS	n3ds	
+Nintendo 64	n64	
+Nintendo 64DD	n64dd	
+Nintendo DS	nds	
+Nintendo Entertainment System	nes	
+Nintendo Famicom Disk System	fds	
+Nintendo Game & Watch	gameandwatch	
+Nintendo Game Boy	gb	Super Game Boy games are here too. Other launchers keep them apart as sgb
+Nintendo Game Boy Advance	gba	
+Nintendo Game Boy Color	gbc	
+Nintendo GameCube	gc	
+Nintendo Pokemon Mini	pokemini	
+Nintendo Satellaview	satellaview	
+Nintendo Switch	switch	
+Nintendo Virtual Boy	virtualboy	
+Nintendo Wii	wii	
+Nintendo Wii U	wiiu	
+Nokia N-Gage	ngage	
+OpenBOR	openbor	
+Oric Atmos	oric	
+Othello Multivision	multivision	
+PC Engine SuperGrafx	supergrafx	
+Philips CD-i	cdimono1	
+Philips VG 5000	vg5000	
+Philips Videopac+	videopacplus	The Videopac+ G7400 only. Videopac G7000 games are on Magnavox Odyssey 2, which is odyssey2 in the vault
+PICO-8	pico8	
+Pinball		Tables of several pinball programs, such as Visual Pinball and Future Pinball. Choose vpinball or fpinball
+Pioneer LaserActive	laseractive	
+RCA Studio II	studio2	
+SAM Coupé	samcoupe	
+Sammy Atomiswave	atomiswave	
+ScummVM	scummvm	
+Sega 32X	sega32x	
+Sega CD	segacd	
+Sega Dreamcast	dreamcast	
+Sega Dreamcast VMU	vmu	
+Sega Game Gear	gamegear	
+Sega Genesis	megadrive	
+Sega Hikaru	hikaru	
+Sega Master System	mastersystem	
+Sega Model 1	model1	
+Sega Model 2	model2	
+Sega Model 3	model3	
+Sega Naomi	naomi	
+Sega Naomi 2	naomi2	
+Sega Pico	segapico	
+Sega Saturn	saturn	
+Sega SC-3000	sc3000	
+Sega SG-1000	sg-1000	Othello Multivision games have a platform of their own, which is multivision in the vault
+Sega ST-V	stv	
+Sega System 32	system32	
+Sega Triforce	triforce	
+Sharp MZ-2500	mz2500	
+Sharp X1	x1	
+Sharp X68000	x68000	
+Sinclair ZX Spectrum	zxspectrum	
+Sinclair ZX-81	zx81	
+SNK Neo Geo AES	neogeo	
+SNK Neo Geo CD	neogeocd	
+SNK Neo Geo MVS	neogeo	The vault keeps the arcade and home Neo Geo together
+SNK Neo Geo Pocket	ngp	
+SNK Neo Geo Pocket Color	ngpc	
+Sony Playstation	psx	
+Sony Playstation 2	ps2	
+Sony Playstation 3	ps3	
+Sony Playstation 4	ps4	
+Sony Playstation Vita	psvita	
+Sony PSP	psp	
+Spectravideo	spectravideo	
+Super Nintendo Entertainment System	snes	
+Taito Type X	type-x	
+Tandy TRS-80	trs-80	
+Texas Instruments TI 99/4A	ti99	
+Tiger Game.com	gamecom	
+Tomy Tutor	tutor	
+TRS-80 Color Computer	coco	
+Uzebox	uzebox	
+VTech CreatiVision	crvision	
+VTech Socrates	socrates	
+VTech V.Smile	vsmile	
+WASM-4	wasm4	
+Watara Supervision	supervision	
+Web Browser		Games for web browsers of every kind, not only Flash. Choose the console, such as flash
+Windows	windows	
+Windows 3.X	windows3x	
+WonderSwan	wonderswan	
+WonderSwan Color	wonderswancolor	
+ZiNc	psxarcade	Arcade games on PlayStation hardware, started with the ZiNc emulator

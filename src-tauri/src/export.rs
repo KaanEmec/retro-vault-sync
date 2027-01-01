@@ -64,6 +64,8 @@ pub struct ExportRequest {
     pub launch_command: Option<String>,
     pub scope: Scope,
     pub media: Vec<MediaType>,
+    #[serde(default)]
+    pub database_names: bool,
     pub answers: Vec<ConflictAnswer>,
     pub accepted_risks: Vec<String>,
     /// When the export updates a remembered destination.
@@ -607,9 +609,10 @@ fn blockers(app: &App, plan: &Plan, accepted: &[String]) -> Vec<Blocker> {
     blockers
 }
 
-/// The games are left out in any case when there is no folder for their console.
+/// The games are left out in any case when there is no folder for their console, and a wrong
+/// picture keeps no game from starting.
 fn needs_answer(warning: &Warning) -> bool {
-    warning.cause != Cause::Console
+    !matches!(warning.cause, Cause::Console | Cause::SameName)
 }
 
 /// What only the person can do comes first, such as closing the launcher on a handheld.
@@ -645,7 +648,9 @@ fn systems(plan: &Plan, totals: Vec<SystemTotal>) -> Vec<ExportSystem> {
             let (chosen, bytes) = chosen.get(total.system.as_str()).copied().unwrap_or_default();
             let planned = planned.get(total.system.as_str());
             let there = planned.and_then(|game| game.folder.clone());
-            let not_set_up = planned.is_some_and(|game| game.excluded == Some(Reason::NotSetUp));
+            let not_shown = planned.and_then(|game| game.excluded.as_ref());
+            let not_shown =
+                not_shown.filter(|why| matches!(why, Reason::NotSetUp | Reason::Hidden { .. }));
             ExportSystem {
                 folder: there.or_else(|| folder.map(|folder| folder.name.to_string())),
                 chosen,
@@ -653,7 +658,7 @@ fn systems(plan: &Plan, totals: Vec<SystemTotal>) -> Vec<ExportSystem> {
                 bytes,
                 unsupported: match folder {
                     None => Some(Reason::NoConsole.text()),
-                    Some(_) => not_set_up.then(|| Reason::NotSetUp.text()),
+                    Some(_) => not_shown.map(Reason::text),
                 },
                 system: total.system,
             }

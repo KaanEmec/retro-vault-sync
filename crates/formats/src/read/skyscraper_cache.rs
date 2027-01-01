@@ -255,6 +255,7 @@ fn media(platform: &SourceSystem, resource: &Resource) -> Option<SourceMedia> {
         guessed: false,
         smaller: MAY_SHRINK.contains(&resource.kind.as_str()),
         provided: Some(provided(resource)),
+        region: None,
     })
 }
 

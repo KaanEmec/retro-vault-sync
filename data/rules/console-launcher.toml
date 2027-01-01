@@ -1,0 +1,58 @@
+# The export root is the shared storage or the memory card. Console Launcher makes a console out of each
+# folder below the one it is given. The folders have the short names of its own list of consoles.
+# Nothing says that it looks into subfolders, so all games lie directly in the console folder.
+id = "console-launcher"
+name = "Console Launcher"
+product = "console-launcher"
+writer = "folders"
+runs_on = ["android"]
+version = "2.0.0-beta.8.9"
+sources = [
+  "https://github.com/likeich/console-launcher/blob/9cfc3e35e9e9e65ccdecdfc96f6938689cce5919/README.md",
+  "https://github.com/likeich/console-launcher/blob/9cfc3e35e9e9e65ccdecdfc96f6938689cce5919/platforms/README.md",
+  "https://github.com/likeich/console-launcher/blob/9cfc3e35e9e9e65ccdecdfc96f6938689cce5919/platforms/index.json",
+  "https://android.googlesource.com/platform/packages/providers/MediaProvider/+/refs/heads/main/src/com/android/providers/media/util/FileUtils.java",
+]
+folders = "console-launcher"
+game_lists = { none = "No source says how Console Launcher keeps collections." }
+file_systems = ["exFAT", "FAT32"]
+steps = [
+  "In Console Launcher, choose the folder ROMs. It makes a console out of each folder in it.",
+  "Get artwork in Console Launcher.",
+]
+help = [
+  "A game is named after its file. Titles and other details stay in the vault.",
+  "Leave games where they are. Console Launcher forgets the settings of a game that moves.",
+  "Console Launcher keeps your own pictures by file name, so they find a game with the same name again.",
+  "Each emulator needs access to the console's own folder, such as ROMs/psx. Access to ROMs alone may not be enough.",
+  "This export has no BIOS files. Each emulator looks in a folder of its own.",
+]
+not_established = [
+  "Whether Console Launcher knows a console by the short name of its list or by other names too.",
+  "Whether it looks into subfolders.",
+  "Whether it shows each disc of a game beside its playlist.",
+  "Where it saves playlists that it writes itself.",
+  "Whether it reads a gamelist.xml.",
+]
+media_not_kept = [
+  "cover",
+  "back_cover",
+  "box_3d",
+  "physical_media",
+  "screenshot",
+  "title_screen",
+  "logo",
+  "marquee",
+  "fanart",
+  "mix",
+  "bezel",
+  "map",
+  "video",
+  "manual",
+  "other",
+]
+
+[roms]
+path = "ROMs/{folder}"
+subfolders = false
+name_from_database = true

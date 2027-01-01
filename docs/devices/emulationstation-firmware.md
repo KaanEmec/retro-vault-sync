@@ -198,6 +198,88 @@ Each one goes to `system/configs/emulationstation/collections/custom-{list}.cfg`
 - Which consoles each device can run.
 - Whether a new game list shows before it is switched on in the game collection settings.
 
+## Recalbox 10.0
+
+Not tried. Runs on: a device's card or drive. Rules taken from version: 10.0.7. [Rule file](../../data/rules/recalbox-10.0.toml).
+
+### Before you export
+
+- Turn Recalbox off before you take its drive out, or export over the network with no game running.
+
+### After the export
+
+- Start Recalbox. If it was running, let it read the lists again when it asks.
+
+### Games not showing up?
+
+- Recalbox shows only consoles that the board can run.
+- Recalbox shows a picture only when the list names it. It doesn't look for one by file name.
+- Favorites, play counts, play times and last played dates that the device has stay as they are. Those of your vault only fill what is missing.
+- Recalbox writes its whole list again when it saves. Fields that it doesn't know are lost there and stay in your vault only.
+
+### Game lists
+
+Recalbox makes its collections by itself from the details of the games, and reads none from a file.
+
+### Not established
+
+- Whether WebP pictures and videos other than MP4 are shown.
+
+## Recalbox 10.1 or later
+
+Not tried. Runs on: a device's card or drive. Rules taken from version: 10.1.2. [Rule file](../../data/rules/recalbox-10.1.toml).
+
+### Before you export
+
+- Turn Recalbox off before you take its drive out, or export over the network with no game running.
+
+### After the export
+
+- Start Recalbox. If it was running, let it read the lists again when it asks.
+
+### Games not showing up?
+
+- Recalbox shows only consoles that the board can run.
+- Recalbox shows a picture only when the list names it. It doesn't look for one by file name.
+- Favorites, play counts, play times and last played dates that the device has stay as they are. Those of your vault only fill what is missing.
+- Recalbox writes its whole list again when it saves. Fields that it doesn't know are lost there and stay in your vault only.
+
+### Game lists
+
+Recalbox makes its collections by itself from the details of the games, and reads none from a file.
+
+### Not established
+
+- Whether WebP pictures and videos other than MP4 are shown.
+- Whether an upgrade from 10.0 turns the cover in thumbnail into box. The 10.1 reader ignores thumbnail.
+
+## Recalbox 9
+
+Not tried. Runs on: a device's card or drive. Rules taken from version: 9.2.3. [Rule file](../../data/rules/recalbox-9.toml).
+
+### Before you export
+
+- Turn Recalbox off before you take its drive out, or export over the network with no game running.
+
+### After the export
+
+- Start Recalbox. If it was running, let it read the lists again when it asks.
+
+### Games not showing up?
+
+- Recalbox shows only consoles that the board can run.
+- Recalbox shows a picture only when the list names it. It doesn't look for one by file name.
+- Favorites, play counts, play times and last played dates that the device has stay as they are. Those of your vault only fill what is missing.
+- Recalbox writes its whole list again when it saves. Fields that it doesn't know are lost there and stay in your vault only.
+
+### Game lists
+
+Recalbox makes its collections by itself from the details of the games, and reads none from a file.
+
+### Not established
+
+- Whether WebP pictures and videos other than MP4 are shown.
+
 ## RetroPie
 
 Not tried. Runs on: a device's card or drive, Linux. Rules taken from version: EmulationStation 2.12.0. [Rule file](../../data/rules/retropie.toml).

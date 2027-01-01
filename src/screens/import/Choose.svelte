@@ -8,6 +8,7 @@
   import Select from '../../parts/Select.svelte'
   import SystemMark from '../../parts/SystemMark.svelte'
   import Tick from '../../parts/Tick.svelte'
+  import ArtworkQuestion from './ArtworkQuestion.svelte'
   import Dock from './Dock.svelte'
   import FolderQuestion from './FolderQuestion.svelte'
   import GameList from './GameList.svelte'
@@ -149,9 +150,10 @@
       {/each}
     </div>
   {:else}
-    {#if questions.length}
+    {#if questions.length || wizard.plan!.artwork.length}
       <div class="lines">
         {#each questions as group (group.id)}<FolderQuestion {group} />{/each}
+        {#each wizard.plan!.artwork as artwork (artwork.id)}<ArtworkQuestion {artwork} />{/each}
       </div>
     {/if}
     <div class="lines" role="group" aria-label={text.import.views.systems}>

@@ -297,6 +297,23 @@ impl<'a> Destination<'a> {
         Ok(())
     }
 
+    /// Takes the picture that an export put there for the same game under another name.
+    pub fn judge_renamed(&mut self, file: &mut PlannedFile, older: &str) -> Result<()> {
+        let is_ours = matches!(file.state, State::New | State::Identical | State::Updated);
+        if !is_ours || file.replaces.is_some() {
+            return Ok(());
+        }
+        let Some((place, found)) = self.look(older)?.filter(|(_, found)| found.is_file()) else {
+            return Ok(());
+        };
+        if let Owner::App(_) = self.records.owner(older, &place, &found, self.progress)? {
+            file.old_size = found.len();
+            file.replaces = Some(older.to_string());
+            file.state = State::Updated;
+        }
+        Ok(())
+    }
+
     /// Finds whether the picture that a list names now, where it will name ours, is someone's.
     /// It stays named until the person says otherwise.
     pub fn judge_named(&mut self, file: &mut PlannedFile, theirs: &Named) -> Result<()> {

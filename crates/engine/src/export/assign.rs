@@ -70,7 +70,7 @@ impl<'a> Assigner<'a> {
         files: &mut Vec<PlannedFile>,
     ) -> Result<Vec<Vec<String>>> {
         let mut planned = Vec::new();
-        for draft in drafts.iter().filter(|draft| draft.game.excluded.is_none()) {
+        for draft in drafts.iter().filter(|draft| draft.goes_along()) {
             let base = place(self.target, &self.target.roms.path, &draft.game.listed);
             let made = draft.placed.playlist.iter().map(|(path, _)| path);
             let paths = draft.placed.files.iter().map(|(_, path)| path).chain(made);
@@ -84,7 +84,7 @@ impl<'a> Assigner<'a> {
         let mut start = 0;
         for (index, draft) in drafts.iter_mut().enumerate() {
             let mut lost = Vec::new();
-            if draft.game.excluded.is_none() {
+            if draft.goes_along() {
                 let count = draft.placed.files.len() + draft.placed.playlist.iter().count();
                 let range = start..start + count;
                 start = range.end;
@@ -191,6 +191,11 @@ impl<'a> Assigner<'a> {
             // A folder, which has the name that its files got.
             (None, None) => below[0].split('/').take(depth).collect::<Vec<_>>().join("/"),
         };
+        if let Some(starts) = &mut draft.game.listed.starts
+            && let Some(path) = final_path(starts)
+        {
+            *starts = path;
+        }
         if self.target.roms.hide_discs {
             let inside = format!("{}/", draft.placed.entry);
             let is_listed = |path: &&str| {

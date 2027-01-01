@@ -27,6 +27,8 @@ pub struct SavesBack {
     pub backup: Backup,
     /// Folders there that were left out, because no source settles which saves they hold.
     pub left_out: Vec<String>,
+    /// No rule knows where the apps there keep saves, so none were looked for.
+    pub no_place: bool,
     /// Links there, which aren't followed. Saves behind them were not copied.
     pub links: Vec<String>,
     /// Files with console keys there, which are never copied.
@@ -108,6 +110,7 @@ pub fn back_up(
             }
         }
     }
+    let no_place = plans.iter().all(|plan| plan.target.saves.is_empty());
     let states = vault.catalog.save_states(destination)?;
     let name = vault.catalog.destination(destination)?.name;
     let origin = format!("destination:{destination}");
@@ -117,7 +120,7 @@ pub fn back_up(
         saves::back_up(vault, &origin, &name, &candidates, names, states, room, progress)?;
     backup.unreadable.extend(unreadable);
     let (left_out, links) = (left_out.into_iter().collect(), links.into_iter().collect());
-    Ok(SavesBack { backup, left_out, links, keys: keys.into_iter().collect() })
+    Ok(SavesBack { backup, left_out, no_place, links, keys: keys.into_iter().collect() })
 }
 
 /// The names that the card's record gives this vault's games in one app's place, apart from

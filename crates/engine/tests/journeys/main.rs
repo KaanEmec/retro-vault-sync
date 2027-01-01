@@ -5,18 +5,25 @@
 //! never come from our writers or rule files.
 
 mod again;
+mod attract;
 mod cards;
 mod chain;
 mod devices;
 mod first_conversion;
+mod hyperspin;
+mod launchbox;
 mod moved_folders;
 mod negative;
 mod one_folder;
 mod own_folders;
+mod pegasus;
 mod promises;
 mod refused_folders;
 mod regional_covers;
+mod retroarch;
+mod retrofe;
 mod retropie;
+mod romm;
 mod separate_folders;
 mod shared_folders;
 mod stopped;

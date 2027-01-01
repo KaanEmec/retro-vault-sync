@@ -8,7 +8,7 @@ use super::journal::{self, Report, ReportItem, check_drive, ready};
 use super::known::{Held, KnownFiles};
 use super::layout::{numbered, part_paths};
 use super::match_certainty::{Matcher, Verdict};
-use super::pictures::{self, Loose};
+use super::pictures::{Loose, listed_type};
 use super::plan::{self, Blocker, Choices, Goal, ImportPlan};
 use super::saves;
 use super::selection;
@@ -84,7 +84,7 @@ fn work(
         Goal { vault: Some(vault.root()), space, compared: Some(&compared), ..Goal::default() };
     let plan = plan::plan(source, choices, &goal)?;
     if plan.blockers.contains(&Blocker::Question) {
-        return Err(Error::Refused("choose a console for every folder first".into()));
+        return Err(Error::Refused("answer the questions about the folders first".into()));
     }
     if plan.missing_bytes > 0 {
         let text = format!("the vault's drive needs {} more bytes", plan.missing_bytes);
@@ -515,21 +515,24 @@ impl<'a> Run<'a> {
         let settle =
             Settle { overwrite: &self.choices.overwrite, answers: &self.answers, game: game.key() };
         let taken: Vec<_> = (game.media.iter())
-            .filter(|media| self.choices.takes(media.kind) && !self.is_copy(&media.file, existing))
-            .map(|media| {
-                let had = had.get(&media.kind).copied().unwrap_or_default();
-                (media, settle.takes_media(media.kind, had))
+            .map(|media| (media, self.choices.kind(self.source, media)))
+            .filter(|(media, kind)| {
+                self.choices.takes(*kind) && !self.is_copy(&media.file, existing)
+            })
+            .map(|(media, kind)| {
+                let had = had.get(&kind).copied().unwrap_or_default();
+                (media, kind, settle.takes_media(kind, had))
             })
             .collect();
         let mut found = Vec::new();
-        for (picture, is_used) in taken {
+        for (picture, kind, is_used) in taken {
             if let Some(release) = existing
-                && self.is_removed(release.id, picture.kind, &picture.file)?
+                && self.is_removed(release.id, kind, &picture.file)?
             {
                 continue;
             }
             let copied = if is_used {
-                self.picture(&picture.file, picture.kind, system, name, new)
+                self.picture(&picture.file, kind, system, name, new)
             } else {
                 // Nothing would use a new file, so none is copied. The vault's own counts.
                 match self.known.same(&picture.file, None, self.meter.progress)? {
@@ -549,9 +552,12 @@ impl<'a> Run<'a> {
                 Err(stop) => return Err(stop),
             };
             let source = Some(self.source_id);
-            let media = NewMedia::named(0, picture.kind, &picture.file.name(), source);
-            let had = had.get(&picture.kind).copied().unwrap_or_default();
-            found.push((NewMedia { smaller: enrich::beside_only(picture, had), ..media }, slot));
+            let mut media = NewMedia::named(0, kind, &picture.file.name(), source);
+            // A region folder says more than a name.
+            media.region = picture.region.clone().or(media.region);
+            let had = had.get(&kind).copied().unwrap_or_default();
+            media.smaller = enrich::beside_only(picture, had);
+            found.push((media, slot));
         }
         Ok(found)
     }
@@ -580,7 +586,7 @@ impl<'a> Run<'a> {
             && new[index].lost.is_none()
         {
             let folder = media_folder(system, kind);
-            let kind = pictures::file_type(&file.path);
+            let kind = listed_type(&file.path).map_or_else(String::new, |(_, kind)| kind);
             let mut paths = self.stage.choose(|number| Wanted {
                 files: vec![format!("{folder}/{name}{}.{kind}", numbered(number))],
                 own_folder: None,

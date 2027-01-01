@@ -1,14 +1,15 @@
-//! Batocera, KNULLI, RetroBat, RetroPie, classic EmulationStation, ArkOS, dArkOS, ROCKNIX,
-//! AmberELEC and EmuELEC. One reader for all: they differ in the layout, which comes from the
+//! Batocera, KNULLI, RetroBat, RetroPie, Recalbox, classic EmulationStation, ArkOS, dArkOS,
+//! ROCKNIX, AmberELEC and EmuELEC. One reader for all: they differ in the layout, which comes from the
 //! rule files, and in the list dialect.
 
 mod choices;
 mod collections;
-mod files;
+pub(super) mod files;
 mod games;
 mod guess;
 mod layout;
 mod media;
+mod recalbox;
 mod systems_found;
 #[cfg(test)]
 mod tests;
@@ -49,6 +50,9 @@ pub fn read(found: &Found) -> Result<SourceLibrary, ReadError> {
     let systems = systems_found::find(&layout, product, &mut files, &mut library);
     let removed = games::read(&layout, product, &systems, &mut files, &mut library);
     collections::read(&layout, &removed, &mut files, &mut library);
+    if product == "recalbox" {
+        recalbox::ask_for_version(root, &mut library);
+    }
     library.system_paths.extend(layout.bios.filter(|bios| bios.is_dir()));
     Ok(library)
 }

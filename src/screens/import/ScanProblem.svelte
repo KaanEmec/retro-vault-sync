@@ -5,6 +5,7 @@
   import { errorText, text } from '../../lib/text'
   import type { ApiError } from '../../lib/types'
   import Button from '../../parts/Button.svelte'
+  import Others from './Others.svelte'
 
   interface Props {
     name: string
@@ -17,12 +18,17 @@
   }
   let { name, path, problem, onback, onretry, onlocate }: Props = $props()
 
-  const { kind, folder } = $derived(problem as Partial<ApiError>)
+  const { kind, folder, others } = $derived(problem as Partial<ApiError>)
   const message = $derived(
     folder
       ? {
           title: text.import.whereIs[folder.holds],
-          text: text.import.whereIsText(folder.configured),
+          text:
+            folder.games === null
+              ? text.import.whereIsText(folder.configured)
+              : folder.suggestion === folder.configured
+                ? text.import.gamesOutsideText(folder.configured, folder.games)
+                : text.import.whereAreGamesText(folder.configured, folder.games),
         }
       : (kind && text.import.problems[kind]) || errorText(problem),
   )
@@ -43,13 +49,16 @@
   <div class="kicker">{name}</div>
   <h2 {@attach arrive}>{message.title}</h2>
   <p>{message.text} {text.import.unchanged}</p>
-  <p class="mono">{folder?.suggestion ?? path}</p>
+  <p class="mono">
+    {folder?.linkTo ? text.import.linkTo(folder.linkTo) : (folder?.suggestion ?? path)}
+  </p>
+  <Others others={others ?? []} />
   <div class="actions">
     <Button kind="plain" icon="prev" onclick={onback}>{text.import.another}</Button>
     {#if folder}
-      {#if folder.holds === 'artwork'}
+      {#if folder.holds === 'artwork' || folder.games !== null}
         <Button onclick={() => onlocate(folder.configured, '')}>
-          {text.import.withoutArtwork}
+          {folder.holds === 'artwork' ? text.import.withoutArtwork : text.import.withoutGames}
         </Button>
       {/if}
       <Button

@@ -81,5 +81,11 @@ core = { name = "core", file = "system/batocera.conf", changed = "only an emulat
 
 [[detect]]
 all = ["system/batocera.conf"]
+none = ["system/knulli.conf", "system/.share.version", "roms/*/gamelist-userdata.ini"]
+version_file = "system/data.version"
+
+# The files above are Recalbox's. Beside them its settings alone can be a leftover.
+[[detect]]
+all = ["system/batocera.conf", "system/data.version"]
 none = ["system/knulli.conf"]
 version_file = "system/data.version"

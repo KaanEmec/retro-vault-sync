@@ -2,21 +2,35 @@
 //!
 //! A reader returns what the product's own files say. It doesn't group discs, and it doesn't
 //! invent entries for games that no list mentions: the engine finds those itself.
+pub mod attract;
 mod card;
+pub mod daijisho;
+pub mod database;
 pub mod emulationstation;
 pub mod es_de;
 pub mod folders;
 pub mod handheld;
+pub(crate) mod hyperspin;
+pub mod launchbox;
+pub mod lutris;
 pub mod minui;
 pub mod muos;
+pub mod openemu;
+pub mod pegasus;
+pub mod retroarch;
+mod retrofe;
 pub mod skyscraper_cache;
 
 use crate::detect::Found;
 use crate::gamelist::{self, Dialect, List};
-use crate::model::{Note, SettingsFile, SourceEntry, SourceLibrary, SourceSystem};
+use crate::model::{Field, Note, SettingsFile, SourceEntry, SourceLibrary, SourceSystem};
+use crate::paths::is_on_unknown_server;
+use crate::romm;
 use crate::rules::{self, Target};
 use crate::systems;
-use std::fs;
+use std::collections::HashMap;
+use std::fs::{self, File, FileType};
+use std::io::Read;
 use std::path::{Component, Path, PathBuf};
 
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]
@@ -35,6 +49,11 @@ pub enum ReadError {
         configured: String,
         /// A folder that is probably meant.
         suggestion: Option<PathBuf>,
+        /// Where the configured folder really is, when it is here behind a link.
+        link_to: Option<PathBuf>,
+        /// How many games are there, when the rest of the library can come in without them. An
+        /// empty path as the answer leaves them out. `None`: the library needs this folder.
+        games: Option<usize>,
     },
 }
 
@@ -44,13 +63,25 @@ type Reader = fn(&Found) -> Result<SourceLibrary, ReadError>;
 fn reader(product: &str) -> Option<Reader> {
     Some(match product {
         "es-de" | "emudeck" | "retrodeck" => es_de::read,
+        "daijisho" => daijisho::read,
         "folders" | "es-de-roms" => folders::read,
         "emulationstation" | "gamelists" | "retropie" | "batocera" | "knulli" | "retrobat"
-        | "arkos" | "darkos" | "rocknix" | "amberelec" | "emuelec" => emulationstation::read,
+        | "recalbox" | "arkos" | "darkos" | "rocknix" | "amberelec" | "emuelec" => {
+            emulationstation::read
+        }
         "onion" | "miyoo-stock" | "trimui" | "crossmix" | "spruceos" | "allium" | "koriki"
         | "anbernic-stock" | "garlicos" => handheld::read,
-        "minui" | "nextui" | "myminui" | "pakui" => minui::read,
+        "minui" | "nextui" | "myminui" | "pakui" | "cannoli" => minui::read,
         "muos" => muos::read,
+        "hyperspin" => hyperspin::read,
+        "retrofe" | "coinops" => retrofe::read,
+        "attract-mode" => attract::read,
+        // The caller reads their databases, and `database::read_tables` the rest.
+        "openemu" => openemu::read,
+        "lutris" => lutris::read,
+        "launchbox" => launchbox::read,
+        "pegasus" => pegasus::read,
+        "retroarch" | "lakka" | "ludo" => retroarch::read,
         "skyscraper-cache" => skyscraper_cache::read,
         _ => return None,
     })
@@ -89,6 +120,12 @@ fn targets(found: &Found) -> impl Iterator<Item = &'static Target> {
 /// Largest list or settings file that is read. Real ones have a few megabytes.
 pub const MAX_TEXT: u64 = 256 * 1024 * 1024;
 
+/// Where a server looks for games, by its own settings in `root`. `None` for other products. The
+/// error says why games can't go there.
+pub fn server_layout(root: &Path, product: &str) -> Option<Result<romm::Layout, String>> {
+    (product == "romm").then(|| romm::Layout::read(root))
+}
+
 /// A whole small file, or a sentence that says why not.
 pub(crate) fn read_file(path: &Path) -> Result<Vec<u8>, String> {
     let size = fs::metadata(path).map_err(|e| e.to_string())?.len();
@@ -98,29 +135,114 @@ pub(crate) fn read_file(path: &Path) -> Result<Vec<u8>, String> {
     fs::read(path).map_err(|e| e.to_string())
 }
 
+/// The type of a picture by its content, for launchers that give it no name with one.
+pub fn picture_type(path: &Path) -> Option<&'static str> {
+    let mut start = Vec::new();
+    File::open(path).ok()?.take(12).read_to_end(&mut start).ok()?;
+    Some(match start[..] {
+        [0x89, b'P', b'N', b'G', ..] => "png",
+        [0xff, 0xd8, 0xff, ..] => "jpg",
+        [b'G', b'I', b'F', b'8', ..] => "gif",
+        [b'B', b'M', ..] => "bmp",
+        [b'R', b'I', b'F', b'F', _, _, _, _, b'W', b'E', b'B', b'P'] => "webp",
+        _ => return None,
+    })
+}
+
 pub(crate) fn note(code: &str, path: &Path, text: impl Into<String>) -> Note {
     Note { code: code.into(), path: Some(path.to_path_buf()), text: text.into() }
 }
 
+/// Two games of a list can start the same file, such as a disc that is also a game of its own. The
+/// first one leads.
+fn same_files(entries: &[SourceEntry]) -> Vec<Note> {
+    let title = |entry: &SourceEntry| {
+        entry.fields.get(&Field::Title).cloned().unwrap_or_else(|| entry.key.clone())
+    };
+    let mut seen: HashMap<&Path, &SourceEntry> = HashMap::new();
+    let mut notes = Vec::new();
+    for entry in entries {
+        if let Some(first) = seen.get(&*entry.path) {
+            let (one, other) = (title(first), title(entry));
+            let mut text =
+                format!("{one} and {other} start the same file, so they come in as one game");
+            if first.folder != entry.folder {
+                text += &format!(" of {}, not of {}", first.folder, entry.folder);
+            } else if let (Some(leads), Some(other)) = (&first.system, &entry.system)
+                && leads != other
+            {
+                text += &format!(", with the console of {one}");
+            }
+            text += ".";
+            notes.push(note("same-file", &entry.path, text));
+        } else {
+            seen.insert(&entry.path, entry);
+        }
+    }
+    notes
+}
+
+/// Whether a path of a list or the settings leads to a server on which the person chose no folder.
+/// Ask this before the disk, which would contact the server.
+pub(crate) fn is_on_foreign_server(found: &Found, path: &Path) -> bool {
+    let chosen = found.moved.values().map(PathBuf::as_path).chain([&*found.root, &*found.chosen]);
+    is_on_unknown_server(path, chosen.filter_map(|folder| folder.ancestors().last()))
+}
+
+/// Whether a folder is where a person keeps everything: the home folder or one above it, or one
+/// such as `Downloads` on any drive. A program that a launcher starts there is no reason to take
+/// the whole folder.
+pub(crate) fn is_personal(folder: &Path) -> bool {
+    // A home folder of another computer, or a copy. A game can have its own `Music`.
+    is_personal_by_name(folder)
+        || ["Downloads", "Desktop"].iter().any(|known| folder.join(known).is_dir())
+}
+
+/// The same without a look into the folder.
+fn is_personal_by_name(folder: &Path) -> bool {
+    // macOS says Movies for Videos.
+    let known = ["Downloads", "Documents", "Desktop", "Pictures", "Music", "Videos", "Movies"];
+    let name = folder.file_name().unwrap_or_default();
+    std::env::home_dir().is_some_and(|home| home.starts_with(folder))
+        || known.iter().any(|known| name.eq_ignore_ascii_case(known))
+}
+
 /// Names and paths of the folders in a folder, sorted, without hidden ones.
 pub(crate) fn folders_in(folder: &Path) -> Vec<(String, PathBuf)> {
-    children(folder).filter(|(_, path)| path.is_dir()).collect()
+    let is_folder = |kind: &FileType, path: &Path| match kind.is_symlink() {
+        true => path.is_dir(),
+        false => kind.is_dir(),
+    };
+    let all = kinds(folder).filter(|(_, path, kind)| is_folder(kind, path));
+    all.map(|(name, path, _)| (name, path)).collect()
 }
 
 /// Names and paths of the files in a folder, sorted, without hidden ones.
 pub(crate) fn files_in(folder: &Path) -> Vec<(String, PathBuf)> {
-    children(folder).filter(|(_, path)| path.is_file()).collect()
+    let is_file = |kind: &FileType, path: &Path| match kind.is_symlink() {
+        true => path.is_file(),
+        false => kind.is_file(),
+    };
+    let all = kinds(folder).filter(|(_, path, kind)| is_file(kind, path));
+    all.map(|(name, path, _)| (name, path)).collect()
 }
 
 fn children(folder: &Path) -> impl Iterator<Item = (String, PathBuf)> {
-    let mut found: Vec<_> = fs::read_dir(folder)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .map(|child| (child.file_name().to_string_lossy().into_owned(), child.path()))
-        .filter(|(name, _)| !name.starts_with('.'))
+    kinds(folder).map(|(name, path, _)| (name, path))
+}
+
+/// With what each one is. The listing says that itself, while asking for each path opens every
+/// file on Windows.
+fn kinds(folder: &Path) -> impl Iterator<Item = (String, PathBuf, FileType)> {
+    let children = fs::read_dir(folder).into_iter().flatten().flatten();
+    let mut found: Vec<_> = children
+        .filter_map(|child| {
+            let name = child.file_name().to_string_lossy().into_owned();
+            Some((name, child.path(), child.file_type().ok()?))
+        })
+        .filter(|(name, ..)| !name.starts_with('.'))
         .collect();
-    found.sort();
+    found.sort_by(|a, b| (&a.0, &a.1).cmp(&(&b.0, &b.1)));
     found.into_iter()
 }
 
@@ -155,7 +277,8 @@ pub(crate) fn from_list(
         notes.push(note("ignored-entry", &path, text));
         return None;
     }
-    if !path.exists()
+    // The disk isn't asked about a path outside, which can be on a server.
+    if (key(system, &path).is_none() || !path.exists())
         && let Some(here) = on_this_computer(&entry.file, system)
     {
         path = here;
@@ -201,6 +324,25 @@ fn on_this_computer(written: &str, system: &SourceSystem) -> Option<PathBuf> {
     parts.iter().enumerate().filter_map(after).find(|path| *path != system.path && path.exists())
 }
 
+/// If `/home/deck/ROMs` is now `/Volumes/Card/ROMs`, then `/home/deck` is `/Volumes/Card`,
+/// and that also says where `/home/deck/media` is.
+pub(crate) fn carry(old: &str, new: &Path, configured: &str) -> Option<PathBuf> {
+    let (mut old, mut new) = (parts(old), new.to_path_buf());
+    while let (Some(last), Some(name)) = (old.last(), new.file_name())
+        && *last == name.to_string_lossy()
+    {
+        old.pop();
+        new.pop();
+    }
+    let configured = parts(configured);
+    let rest = configured.strip_prefix(old.as_slice()).filter(|_| !old.is_empty())?;
+    Some(new.join(rest.iter().collect::<PathBuf>()))
+}
+
+pub(crate) fn parts(path: &str) -> Vec<&str> {
+    path.split(['/', '\\']).filter(|part| !part.is_empty()).collect()
+}
+
 /// The console of a folder, by the names of the targets that fit the library. `None` when they
 /// disagree or the folder is used for several consoles, so that the person can be asked.
 pub(crate) fn system_of(found: &Found, folder: &str) -> Option<String> {
@@ -219,8 +361,30 @@ pub(crate) fn system_of(found: &Found, folder: &str) -> Option<String> {
 }
 
 #[cfg(test)]
+mod openemu_lutris;
+#[cfg(test)]
 mod tests {
     use crate::detect::detect;
+
+    #[test]
+    fn a_home_folder_and_its_well_known_folders_are_personal() {
+        let home = std::env::home_dir().unwrap();
+        for folder in [&*home, home.parent().unwrap(), &home.join("Downloads")] {
+            assert!(super::is_personal(folder), "{}", folder.display());
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let folder = |path: &str| {
+            std::fs::create_dir_all(dir.path().join(path)).unwrap();
+            dir.path().join(path)
+        };
+        // A home folder that was copied here, and a folder that only has such a name.
+        folder("copy/Desktop");
+        assert!(super::is_personal(&folder("copy")));
+        assert!(super::is_personal(&folder("downloads")));
+        // A game can have music of its own, and lie in `Downloads`.
+        folder("downloads/Digger/Music");
+        assert!(!super::is_personal(&folder("downloads/Digger")));
+    }
 
     #[test]
     fn the_folder_of_retroarch_is_named_for_products_that_bring_it() {

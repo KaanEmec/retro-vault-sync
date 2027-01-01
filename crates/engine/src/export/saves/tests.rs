@@ -686,3 +686,46 @@ fn the_memory_cards_of_two_discs_are_two_saves() {
     assert_eq!(back.unwrap().recorded.questions, 0);
     assert_eq!(card.newest(card.orbit), [true, true]);
 }
+
+#[test]
+fn saves_of_recalbox_come_from_its_console_folders_and_those_of_other_emulators_are_named() {
+    let card = remembered("recalbox-10.1");
+    card.play("saves/gba/Orbit.srm", b"battery");
+    card.play("saves/gba/Orbit.state1", b"state");
+    card.play("saves/psp/PPSSPP/SYSTEM/keys.srm", b"standalone");
+    let back = card.bring();
+    assert_eq!((back.backup.found, back.no_place), (2, false));
+    assert_eq!(back.left_out, ["saves/psp/PPSSPP"]);
+    assert_eq!(
+        summary(&card.copies(card.orbit)),
+        [("Orbit.srm", SaveKind::Save, true), ("Orbit.state1", SaveKind::State, true)]
+    );
+}
+
+/// Cannoli keeps the states of a game in a folder with the game's name.
+#[test]
+fn saves_and_states_of_cannoli_are_linked_to_their_game() {
+    let card = remembered("cannoli");
+    card.play("Saves/GBA/Orbit.srm", b"battery");
+    card.play("Save States/GBA/Orbit/Orbit.state", b"state");
+    card.play("Save States/GBA/Orbit/Orbit.state.png", b"a picture of the state");
+    card.bring();
+    assert_eq!(
+        summary(&card.copies(card.orbit)),
+        [("Orbit.srm", SaveKind::Save, true), ("Orbit.state", SaveKind::State, true)]
+    );
+}
+
+/// Its emulators lie anywhere, or a server has the saves. A folder that looks like one of saves
+/// may be anybody's.
+#[test]
+fn a_launcher_whose_saves_no_rule_knows_is_not_searched_and_the_backup_says_so() {
+    for target in ["launchbox", "attract-mode", "hyperspin", "retrofe", "romm", "daijisho"] {
+        let card = remembered(target);
+        for folder in ["saves", "Saves/gba", "roms/gba", "ROMs/gba"] {
+            card.play(&format!("{folder}/Orbit.srm"), b"battery");
+        }
+        let back = card.bring();
+        assert_eq!((back.backup.found, back.no_place), (0, true), "{target}");
+    }
+}

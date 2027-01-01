@@ -3,7 +3,7 @@
 use super::{Catalog, from_json, id_list, to_json};
 use crate::Result;
 use crate::drive::Volume;
-use formats::model::{SourceCollection, SourceEntry};
+use formats::model::{MediaType, SourceCollection, SourceEntry};
 use formats::paths::parent;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -33,6 +33,9 @@ pub struct Remembered {
     pub folders: BTreeMap<String, Option<String>>,
     /// Games that stayed out and aren't in the vault, by entry key.
     pub left_out: BTreeSet<String>,
+    /// What the pictures of a folder show that the launcher only numbers.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub artwork: BTreeMap<String, MediaType>,
 }
 
 /// The places of an imported library, for telling whether it is still there.

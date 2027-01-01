@@ -6,10 +6,11 @@ use super::choices::{Settings, emulators_cfg, retropie_key};
 use super::files::{self, Files};
 use super::layout::Layout;
 use super::media::{ByName, find_copies_of_the_cover, kind_of_tag};
+use super::recalbox;
 use super::systems_found::Found;
 use crate::descriptors;
 use crate::gamelist::{self, Dialect, Entry};
-use crate::model::{Field, SourceEntry, SourceLibrary, SourceMedia};
+use crate::model::{Field, Fields, SourceEntry, SourceLibrary, SourceMedia};
 use crate::paths::file_stem;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -55,15 +56,20 @@ pub(super) fn read(
                 library.notes.push(note("ignored-entry", &path, text));
             }
             let mut game = SourceEntry {
+                discs: Vec::new(),
                 key,
                 folder: system.folder.clone(),
                 path,
+                unlisted: false,
                 fields: entry.fields,
                 raw: entry.raw,
                 extra: entry.extra,
                 ..SourceEntry::default()
             };
             choices.apply(&system.name, &relative, &mut game);
+            if product == "recalbox" {
+                recalbox::overrides(layout, system, &relative, files, &mut game, library);
+            }
             for (tag, written) in &entry.media {
                 let Some(path) = media_file(layout, product, system, written, files) else {
                     let text = format!("The list names {written:?}, which isn't there.");
@@ -77,11 +83,15 @@ pub(super) fn read(
                     guessed,
                     smaller: false,
                     provided: None,
+                    region: None,
                 });
             }
             let stem = file_stem(&relative);
             let title = game.fields.get(&Field::Title).map_or(stem, String::as_str).to_string();
-            by_name.add(&[stem, &title], &mut game.media);
+            // Recalbox shows only what a tag names.
+            if product != "recalbox" {
+                by_name.add(&[stem, &title], &mut game.media);
+            }
             if product == "retropie" {
                 find_copies_of_the_cover(&mut game.media);
             }
@@ -91,7 +101,7 @@ pub(super) fn read(
                 library.unfiled.push(game);
             }
         }
-        join_hidden_discs(&mut games, files, &mut removed);
+        join_hidden_discs(&mut games, product == "recalbox", files, library, &mut removed);
         library.entries.append(&mut games);
     }
     removed
@@ -105,7 +115,12 @@ fn list_entries(
     files: &mut Files,
     library: &mut SourceLibrary,
 ) -> Option<Vec<Entry>> {
-    let path = system.list.as_deref()?;
+    let Some(path) = system.list.as_deref() else {
+        if product == "recalbox" {
+            recalbox::without_list(&system.path, files, library);
+        }
+        return None;
+    };
     library.lists.push(path.to_path_buf());
     let dialect = Dialect::of(product);
     let mut bytes = match read_file(path) {
@@ -130,7 +145,12 @@ fn list_entries(
         bytes = merged;
     }
     match gamelist::read(&bytes, dialect) {
-        Ok(list) => Some(list.entries),
+        Ok(mut list) => {
+            if product == "recalbox" {
+                recalbox::list(&mut list, &system.path, files, library);
+            }
+            Some(list.entries)
+        }
         Err(e) => {
             library.notes.push(note("broken-list", path, e.to_string()));
             None
@@ -204,6 +224,8 @@ impl Choices {
                 .and_then(|f| Settings::conf(&f)),
             "retrobat" => find("emulationstation/.emulationstation/es_settings.cfg")
                 .and_then(|f| Settings::es_settings(&f)),
+            // Only its emulator choices for whole systems are kept.
+            "recalbox" => find("system/recalbox.conf").and_then(|f| Settings::conf(&f)),
             _ => None,
         };
         let retropie = layout.disk.as_ref().and_then(|disk| {
@@ -268,30 +290,111 @@ impl Choices {
 }
 
 /// A launcher without a filter for disc files lists them beside their playlist, so people hide
-/// them. Those entries are part of the game, not games of their own.
-fn join_hidden_discs(games: &mut Vec<SourceEntry>, files: &mut Files, removed: &mut Removed) {
-    let mut owners = Removed::new();
+/// them. Those entries are part of the game, not games of their own. Recalbox leaves out every
+/// file that a playlist or cue sheet names, hidden or not. So a disc there can have been a game
+/// with details of its own, which fill what the game doesn't have.
+fn join_hidden_discs(
+    games: &mut Vec<SourceEntry>,
+    all: bool,
+    files: &mut Files,
+    library: &mut SourceLibrary,
+    removed: &mut Removed,
+) {
+    let is_part =
+        |game: &SourceEntry| all || game.fields.get(&Field::Hidden).is_some_and(|v| v == "true");
+    let parts: HashSet<PathBuf> =
+        games.iter().filter(|game| is_part(game)).map(|game| game.path.clone()).collect();
+    let mut owners: HashMap<PathBuf, PathBuf> = HashMap::new();
     for game in games.iter() {
         for disc in discs(&game.path, files, 2) {
-            owners.insert(disc, game.key.clone());
-        }
-    }
-    let hidden = |game: &SourceEntry| game.fields.get(&Field::Hidden).is_some_and(|v| v == "true");
-    let (discs, rest): (Vec<_>, Vec<_>) = std::mem::take(games)
-        .into_iter()
-        .partition(|game| hidden(game) && owners.contains_key(&game.path));
-    *games = rest;
-    for disc in discs {
-        let owner = owners[&disc.path].clone();
-        if let Some(game) = games.iter_mut().find(|game| game.key == owner) {
-            for media in disc.media {
-                if !game.media.iter().any(|m| m.kind == media.kind) {
-                    game.media.push(media);
-                }
+            // A playlist can name itself or one that names it back. The first one is the game then.
+            if !owners_of(&game.path, &owners, &parts).any(|path| path == disc) {
+                owners.insert(disc, game.path.clone());
             }
         }
-        removed.insert(disc.path, owner);
     }
+    let (discs, rest): (Vec<_>, Vec<_>) = std::mem::take(games)
+        .into_iter()
+        .partition(|game| parts.contains(&game.path) && owners.contains_key(&game.path));
+    *games = rest;
+    for disc in discs {
+        let owner = owners_of(&disc.path, &owners, &parts).last();
+        let Some(game) = games.iter_mut().find(|game| Some(&*game.path) == owner) else { continue };
+        removed.insert(disc.path.clone(), game.key.clone());
+        let mut left = Vec::new();
+        for media in disc.media {
+            match game.media.iter().find(|own| own.kind == media.kind) {
+                None => game.media.push(media),
+                Some(own) if own.path != media.path => {
+                    left.push(media.kind.to_string().replace('_', " "));
+                }
+                Some(_) => {}
+            }
+        }
+        if all {
+            left.extend(fill_from_disc(game, disc.fields, disc.raw, disc.extra));
+            if !left.is_empty() {
+                let text = format!(
+                    "This disc has details that differ from those of its game {}. They aren't \
+                     taken over: {}.",
+                    game.key,
+                    left.join(", ")
+                );
+                library.notes.push(note("disc-details-left-out", &disc.path, text));
+            }
+        }
+    }
+}
+
+/// A file, and what it belongs to: a track to its cue sheet, and that one to its playlist. The
+/// last one is the game.
+fn owners_of<'a>(
+    path: &'a Path,
+    owners: &'a HashMap<PathBuf, PathBuf>,
+    parts: &'a HashSet<PathBuf>,
+) -> impl Iterator<Item = &'a Path> {
+    std::iter::successors(Some(path), move |path| {
+        owners.get(*path).filter(|_| parts.contains(*path)).map(PathBuf::as_path)
+    })
+}
+
+/// Returns the names of the details where the game has another value.
+fn fill_from_disc(
+    game: &mut SourceEntry,
+    fields: Fields,
+    mut raw: Fields,
+    extra: Vec<(String, String)>,
+) -> Vec<String> {
+    let mut left = Vec::new();
+    let is_choice = |field: &Field| matches!(field, Field::Emulator | Field::Core);
+    // An emulator and its core belong together.
+    let has_choice = game.fields.keys().any(is_choice);
+    for (field, value) in fields {
+        // These say something about the disc alone.
+        if matches!(field, Field::Title | Field::Hidden) {
+            continue;
+        }
+        match game.fields.get(&field) {
+            None if !(has_choice && is_choice(&field)) => {
+                game.fields.insert(field, value);
+                game.raw.extend(raw.remove_entry(&field));
+            }
+            Some(own) if *own == value => {}
+            _ => left.push(field.as_str().replace('_', " ")),
+        }
+    }
+    for (name, value) in extra {
+        // Checksums and the scraper's marks are about the disc's file. The vault has its own.
+        if matches!(name.as_str(), "crc32" | "md5") || name.starts_with('@') {
+            continue;
+        }
+        match game.extra.iter().find(|(own, _)| *own == name) {
+            None => game.extra.push((name, value)),
+            Some((_, own)) if *own != value => left.push(name),
+            Some(_) => {}
+        }
+    }
+    left
 }
 
 /// The files a playlist or cue sheet names, and those that these name.

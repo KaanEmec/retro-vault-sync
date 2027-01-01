@@ -1,5 +1,6 @@
 import type { Api } from '../api'
 import type * as T from '../types'
+import { launchersAt } from './collections'
 import { MB, shown, systems, titleOf, type MockGame } from './games'
 import { membersOf } from './game-lists'
 import { startOperation } from './operations'
@@ -35,7 +36,16 @@ const target = (
   product: string,
   productName: string,
   runsOn: string,
-): T.ExportTarget => ({ id, name, product, productName, runsOn: [runsOn], tried: null })
+  nameFromDatabase = false,
+): T.ExportTarget => ({
+  id,
+  name,
+  product,
+  productName,
+  runsOn: [runsOn],
+  nameFromDatabase,
+  tried: null,
+})
 
 const targets = [
   target('es-de-linux', 'ES-DE on Linux', 'es-de', 'ES-DE', 'linux'),
@@ -44,6 +54,7 @@ const targets = [
   target('retroarch-linux', 'RetroArch on Linux', 'retroarch', 'RetroArch', 'linux'),
   target('minui', 'MinUI', 'minui', 'MinUI', 'card'),
   target('folders', 'Plain folders', 'folders', 'Plain folders', 'card'),
+  target('retroframe', 'RetroFrame', 'retroframe', 'RetroFrame', 'android', true),
 ]
 const all: T.MediaType[] = ['cover', 'physical_media', 'screenshot', 'video', 'manual']
 const mediaOf: Record<string, T.MediaType[]> = {
@@ -51,7 +62,10 @@ const mediaOf: Record<string, T.MediaType[]> = {
   retroarch: ['cover', 'screenshot'],
   minui: [],
   folders: all,
+  retroframe: [],
 }
+/** What the engine says first when a launcher takes nothing but games. */
+const onlyGames = 'Titles and artwork stay in your vault.'
 
 /** Where a product keeps what it can also have in another folder. */
 const partsOf: Record<string, T.LibraryFolders> = {
@@ -246,7 +260,7 @@ export function exportApi(world: World): ExportApi {
             ? 'warnings'
             : 'ready',
       blockers,
-      notices: [],
+      notices: request.targetId === 'retroframe' ? [onlyGames] : [],
       target,
       games: ready.length,
       newGames: fresh.length,
@@ -351,7 +365,8 @@ export function exportApi(world: World): ExportApi {
     drives: async () => [...world.drives],
     async inspectDestination(path) {
       const drive = world.drives.find((drive) => drive.path === path)
-      const prepared = path === '/Volumes/RETRO'
+      const others = launchersAt(path, 'es-de')
+      const prepared = path === '/Volumes/RETRO' || others.length > 0
       return {
         path,
         name: drive?.name ?? path.split('/').at(-1)!,
@@ -361,9 +376,11 @@ export function exportApi(world: World): ExportApi {
         detected: prepared
           ? {
               targetId: 'es-de-linux',
+              product: 'es-de',
               name: 'ES-DE',
               version: '3.4.0',
               evidence: ['ES-DE/gamelists', 'ROMs'],
+              others,
             }
           : null,
         problem: drive && !drive.online ? 'offline' : null,
@@ -585,6 +602,7 @@ export function exportApi(world: World): ExportApi {
           totalBytes: plan.bytes,
         },
         {
+          firstLine: request.targetId === 'retroframe' ? onlyGames : null,
           root: request.path,
           folders: request.folders ?? {},
           gamesAdded: added.length,
@@ -630,7 +648,7 @@ function lossesFor(target: T.ExportTarget, games: MockGame[], media: T.ExportMed
   const losses: T.Loss[] = []
   const edited = games.filter((game) => 'title' in game.edits)
   const [first] = edited
-  if (first && ['minui', 'folders'].includes(target.product)) {
+  if (first && ['minui', 'folders', 'retroframe'].includes(target.product)) {
     losses.push({
       kind: 'edit',
       field: 'title',

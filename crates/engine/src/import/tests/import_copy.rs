@@ -5,7 +5,7 @@ use crate::hash::sha256;
 use crate::import::journal::ReportItem;
 use crate::testing::vault;
 use fixtures::{Snapshot, bytes, rom, tree, write};
-use formats::model::{Field, MediaType};
+use formats::model::{Field, MediaType, Note};
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::fs;
@@ -107,6 +107,97 @@ fn a_game_arrives_with_its_folders_details_and_covers() {
     let records = vault.catalog.records(voyage.id).unwrap();
     assert!(records[0].1.extra.iter().any(|(name, _)| name == "x-fixture"));
     assert_eq!(report.releases, [(games[0].id, games[1].id)]);
+}
+
+/// ES-DE shows a picture for a folder as well, whether the folder is a game or not.
+#[test]
+fn a_picture_with_the_name_of_a_folder_costs_no_game() {
+    let dir = tempdir().unwrap();
+    let cover = |name: &str| format!("ES-DE/downloaded_media/{name}.png");
+    let picture = |number: u8| fixtures::png(30, 40, [number, 0, 0]);
+    let disc = |number: u64| fixtures::disc::chd(number, b"CHT2", None);
+    let list = b"Voyage (Disc 1).chd\nVoyage (Disc 2).chd\n";
+    let files: Vec<(String, Vec<u8>)> = vec![
+        ("ES-DE/settings/es_settings.xml".into(), Vec::new()),
+        ("ES-DE/gamelists/gba/gamelist.xml".into(), b"<gameList />".to_vec()),
+        ("ROMs/mame/orbitk.zip".into(), fixtures::zip(&[("one.bin", b"one")])),
+        ("ROMs/mame/orbitk/orbitk.chd".into(), disc(3)),
+        (cover("mame/covers/orbitk"), picture(1)),
+        ("ROMs/psx/Voyage/Voyage.m3u".into(), list.to_vec()),
+        ("ROMs/psx/Voyage/Voyage (Disc 1).chd".into(), disc(1)),
+        ("ROMs/psx/Voyage/Voyage (Disc 2).chd".into(), disc(2)),
+        (cover("psx/covers/Voyage"), picture(2)),
+        ("ROMs/psx/Quest/data.res".into(), b"data".to_vec()),
+        ("ROMs/psx/Quest/maps/one.map".into(), b"map".to_vec()),
+        (cover("psx/covers/Quest"), picture(3)),
+        ("ROMs/gba/Hacks/Kite.gba".into(), rom::gba(1)),
+        ("ROMs/gba/Hacks/Tide.gba".into(), rom::gba(2)),
+        (cover("gba/covers/Hacks"), picture(4)),
+    ];
+    for (path, bytes) in &files {
+        write(dir.path(), path, bytes);
+    }
+    let source = read(dir.path());
+    let (_vault_dir, vault) = vault();
+    let report = import(&vault, &source);
+    assert_eq!(report.failed, []);
+
+    let mut games: Vec<(String, Vec<String>, usize)> = releases(&vault)
+        .into_iter()
+        .map(|game| {
+            let parts = game.parts.iter().map(|part| part.name.clone()).collect();
+            (game.title().to_string(), parts, game.media.len())
+        })
+        .collect();
+    games.sort();
+    let game = |title: &str, parts: &[&str], pictures| {
+        (title.to_string(), parts.iter().map(|part| part.to_string()).collect(), pictures)
+    };
+    let expected = [
+        game("Kite", &["Kite.gba"], 0),
+        game("Quest", &["Quest/data.res", "Quest/maps/one.map"], 1),
+        game("Tide", &["Tide.gba"], 0),
+        game("Voyage", &["Voyage.m3u", "Voyage (Disc 1).chd", "Voyage (Disc 2).chd"], 1),
+        game("orbitk", &["orbitk.zip", "orbitk/orbitk.chd"], 1),
+    ];
+    assert_eq!(games, expected);
+    let noted = |note: &&Note| note.code == "ignored-entry";
+    let hacks: Vec<_> = source.notes.iter().filter(noted).map(|note| note.path.clone()).collect();
+    assert_eq!(hacks, [Some(dir.path().join("ROMs/gba/Hacks"))], "its picture is noted");
+}
+
+/// Version 1.1 lost the games of a folder with a picture, except those that a list names.
+#[test]
+fn another_import_brings_the_games_that_a_folder_picture_cost() {
+    let dir = tempdir().unwrap();
+    let list =
+        "<gameList><game><path>./Hacks/Kite.gba</path><rating>0.8</rating></game></gameList>";
+    let covers = "ES-DE/downloaded_media";
+    write(dir.path(), "ES-DE/settings/es_settings.xml", b"");
+    write(dir.path(), "ES-DE/gamelists/gba/gamelist.xml", list.as_bytes());
+    write(dir.path(), "ROMs/gba/Hacks/Kite.gba", &rom::gba(1));
+    write(dir.path(), "ROMs/gba/Hacks/Tide.gba", &rom::gba(2));
+    write(dir.path(), &format!("{covers}/gba/covers/Hacks.png"), &fixtures::cover());
+    write(dir.path(), "ROMs/psx/Quest/data.res", b"data");
+    write(dir.path(), &format!("{covers}/psx/covers/Quest.png"), &fixtures::png(30, 40, [3, 0, 0]));
+    let (_vault_dir, vault) = vault();
+    let mut lossy = read(dir.path());
+    lossy.games.retain(|game| game.key().contains("Kite"));
+    import(&vault, &lossy);
+    assert_eq!(titles(&vault), ["Kite"]);
+
+    let source = read(dir.path());
+    let choices = remembered(&source, &vault).unwrap();
+    let plan = planned(&source, &choices, Some(&vault));
+    assert_eq!((plan.new_games, plan.existing_games, plan.familiar_games), (2, 1, 0));
+    assert_eq!(plan.blockers, []);
+    let report = start(&vault, &source, &choices, &()).unwrap();
+    assert_eq!((report.failed, report.questions), (vec![], 0));
+
+    let games = releases(&vault).into_iter();
+    let mut games: Vec<_> = games.map(|g| (g.title().to_string(), g.media.len())).collect();
+    games.sort();
+    assert_eq!(games, [("Kite".into(), 0), ("Quest".into(), 1), ("Tide".into(), 0)]);
 }
 
 /// Ends the app at every single report, before, during and after each stage.
@@ -733,6 +824,52 @@ fn an_import_from_batocera_leaves_private_files_and_unsettled_folders_and_names_
     let files = vault.catalog.files_after(0, 100).unwrap();
     let kept: Vec<_> = files.iter().filter(|file| file.path.starts_with("saves/")).collect();
     assert_eq!(kept.len(), 1, "{kept:?}");
+}
+
+#[test]
+fn an_import_from_recalbox_brings_its_saves_and_names_those_of_other_emulators() {
+    let dir = tempdir().unwrap();
+    let share = dir.path().join("share");
+    tree(
+        &share,
+        &[
+            ("system/recalbox.conf", b""),
+            ("roms/gba/Orbit.gba", &rom::gb(1)),
+            ("saves/gba/Orbit.srm", b"battery"),
+            ("saves/gba/Orbit.state1", b"state"),
+            ("saves/psp/PPSSPP/SYSTEM/x.srm", b"standalone"),
+        ],
+    );
+    let (_vault_dir, vault) = vault();
+    let source = read(&share);
+    assert_eq!(source.library.product, "recalbox");
+    let saves = import(&vault, &source).saves.unwrap();
+    assert_eq!((saves.files, saves.in_vault), (2, 2));
+    assert_eq!(saves.left_out, ["saves/psp/PPSSPP"]);
+}
+
+/// A folder beside the launcher that looks like one of saves may be anybody's.
+#[test]
+fn an_import_from_a_launcher_whose_saves_no_rule_knows_searches_nothing_and_says_so() {
+    let dir = tempdir().unwrap();
+    tree(
+        dir.path(),
+        &[
+            ("attract.cfg", b"display Orbit\n"),
+            ("romlists/x.txt", b""),
+            ("emulators/x.cfg", b""),
+            ("saves/Private.srm", b"battery"),
+        ],
+    );
+    let source = read(dir.path());
+    assert_eq!((&*source.library.product, source.saves.len()), ("attract-mode", 0));
+    let saves = planned(&source, &Choices::default(), None).saves.unwrap();
+    assert_eq!((saves.files, saves.left_out.len()), (0, 1));
+    assert!(saves.left_out[0].ends_with("Attract-Mode"), "{:?}", saves.left_out);
+    // Folders of games have no launcher.
+    let plain = tempdir().unwrap();
+    tree(plain.path(), &[("gba/Orbit.gba", &rom::gb(1))]);
+    assert_eq!(planned(&read(plain.path()), &Choices::default(), None).saves, None);
 }
 
 #[test]

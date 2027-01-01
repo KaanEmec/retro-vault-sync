@@ -74,6 +74,20 @@ fn saves_in_a_folder_of_their_own_are_found() {
 }
 
 #[test]
+fn saves_of_another_install_in_the_same_home_folder_are_not_looked_at() {
+    let dir = tempdir().unwrap();
+    let flatpak = ".var/app/org.libretro.RetroArch/config/retroarch";
+    for base in [".config/retroarch", flatpak] {
+        write(dir.path(), &format!("{base}/retroarch.cfg"), b"");
+        write(dir.path(), &format!("{base}/playlists/.keep"), b"");
+        write(dir.path(), &format!("{base}/saves/Orbit.srm"), b"save");
+    }
+    let own = dir.path().join(flatpak);
+    let saves = planned(&read(&own), &Choices::default(), None).saves.unwrap();
+    assert_eq!((saves.files, saves.place), (1, own.join("saves")));
+}
+
+#[test]
 fn lists_and_logs_of_a_launcher_are_no_saves() {
     let dir = tempdir().unwrap();
     tree(
@@ -369,4 +383,66 @@ fn saves_count_in_the_space_an_import_needs_and_save_states_can_stay() {
     let copies = vault.catalog.save_copies(voyage).unwrap();
     let names: Vec<&str> = copies.iter().map(|copy| copy.name.as_str()).collect();
     assert_eq!(names, ["Voyage.srm"]);
+}
+
+/// Lemuroid's folder `ngc` holds Neo Geo Pocket Color, and many people keep GameCube there. The
+/// app never recognises a library of Lemuroid, so its names are no hint.
+#[test]
+fn a_folder_name_of_a_launcher_without_a_sign_is_asked_for() {
+    let dir = tempdir().unwrap();
+    let names = ["gba/Orbit.gba", "nes/Kite.nes", "ngc/Voyage.iso"];
+    names.iter().zip(1..).for_each(|(name, seed)| write(dir.path(), name, &bytes(seed, 5000)));
+    let plan = planned(&read(dir.path()), &Choices::default(), None);
+    let open: Vec<_> = plan.groups.iter().filter(|group| group.system.is_none()).collect();
+    assert_eq!((open.len(), open[0].id.as_str()), (1, "ngc"));
+    assert!(plan.blockers.contains(&Blocker::Question));
+}
+
+/// NeoStation lists music and settings among its file types.
+#[test]
+fn a_file_type_of_a_launcher_without_a_sign_makes_no_game() {
+    let dir = tempdir().unwrap();
+    for (name, seed) in [
+        ("gb/Moon.gb", 1),
+        ("gb/Moon sounds.gbs", 2),
+        ("nes/Kite.nes", 3),
+        ("nes/Kite music.nsf", 4),
+        ("snes/Star.sfc", 5),
+        ("snes/settings.yaml", 6),
+    ] {
+        write(dir.path(), name, &bytes(seed, 5000));
+    }
+    let games = read(dir.path()).games;
+    let mut games: Vec<_> = games.iter().map(super::super::plan::title).collect();
+    games.sort();
+    assert_eq!(games, ["Kite", "Moon", "Star"]);
+}
+
+/// Recalbox lists all of these for one console or another.
+#[test]
+fn music_drawings_save_states_and_backups_are_no_games() {
+    let dir = tempdir().unwrap();
+    let beside = ["snes/Star.spc", "snes/Star.svg", "arcade/orbitk.sta", "gba/gamelist.xml.1"];
+    write(dir.path(), "snes/Star.sfc", &bytes(1, 5000));
+    beside.iter().zip(2..).for_each(|(name, seed)| write(dir.path(), name, &bytes(seed, 5000)));
+    let games = read(dir.path()).games;
+    let games: Vec<_> = games.iter().map(super::super::plan::title).collect();
+    assert_eq!(games, ["Star"]);
+}
+
+#[test]
+fn files_that_recalbox_keeps_beside_a_game_are_no_unknown_files() {
+    let dir = tempdir().unwrap();
+    tree(
+        dir.path(),
+        &[
+            ("system/recalbox.conf", b""),
+            ("roms/gb/gamelist-userdata.ini", b"\n"),
+            ("roms/gb/orbit.gb", &rom::gb(1)),
+            ("roms/gb/orbit.gb.recalbox.conf", b"gb.ratio=1/1\n"),
+        ],
+    );
+    let source = read(dir.path());
+    assert_eq!(source.games.len(), 1);
+    assert!(source.unknown.is_empty(), "{:?}", source.unknown);
 }

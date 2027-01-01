@@ -1,8 +1,8 @@
 //! Artwork that no list mentions: which game it belongs to, and how sure that is.
 
-use super::source::{FoundGame, FoundMedia, Group, SourceFile, source_file};
+use super::source::{FoundGame, FoundMedia, Group, SourceFile, listed_media, source_file};
 use crate::scan::{FoundFile, Scan};
-use formats::model::{Field, MediaType};
+use formats::model::{Field, MediaType, SourceMedia};
 use formats::names::{self, title_key};
 use formats::paths::{extension, file_name, stem};
 use std::collections::{HashMap, HashSet};
@@ -51,9 +51,10 @@ pub(super) fn type_of(path: &Path) -> Option<MediaType> {
     kind_of(&extension(&path.to_string_lossy()))
 }
 
-/// The same for a file that a list or a cache names, which may have no type in its name.
-pub(super) fn listed_type(path: &Path) -> Option<MediaType> {
-    kind_of(&file_type(path))
+/// The same for a file that the source names, and the type for its copy.
+pub(super) fn listed_type(path: &Path) -> Option<(MediaType, String)> {
+    let file_type = file_type(path);
+    Some((kind_of(&file_type)?, file_type))
 }
 
 fn kind_of(file_type: &str) -> Option<MediaType> {
@@ -65,9 +66,9 @@ fn kind_of(file_type: &str) -> Option<MediaType> {
     }
 }
 
-/// The type in a file's name. Skyscraper's cache gives its pictures and manuals none, so there
+/// The type in a file's name. OpenEmu's pictures and those in Skyscraper's cache have none, so there
 /// the first bytes tell.
-pub(super) fn file_type(path: &Path) -> String {
+fn file_type(path: &Path) -> String {
     let named = extension(&path.to_string_lossy());
     if !named.is_empty() {
         return named;
@@ -102,9 +103,19 @@ pub(super) fn picture(scan: &Scan, file: &FoundFile, chosen: bool) -> Option<Pic
         MediaType::Cover => by_folder().unwrap_or(MediaType::Cover),
         kind => kind,
     };
-    let file = source_file(scan, file);
-    let path = file.path.to_string_lossy().replace('\\', "/").to_lowercase();
-    Some(Picture { kind, stem: stem(&path).to_string(), chosen, file })
+    Some(Picture::of(source_file(scan, file), kind, chosen))
+}
+
+/// One that the reader found, but not a game for it.
+pub(super) fn unsure(media: &SourceMedia) -> Option<Picture> {
+    Some(Picture::of(listed_media(media, &[])?.file, media.kind, false))
+}
+
+impl Picture {
+    fn of(file: SourceFile, kind: MediaType, chosen: bool) -> Picture {
+        let path = file.path.to_string_lossy().replace('\\', "/").to_lowercase();
+        Picture { kind, stem: stem(&path).to_string(), chosen, file }
+    }
 }
 
 fn plain(name: &str) -> String {
@@ -154,11 +165,14 @@ pub(super) fn attach(
             if is_tie && fit == best {
                 loose.push(Loose { file: picture.file, kind, game: Some(game) });
             } else {
+                let (region, unnamed) = (None, None);
                 games[game].media.push(FoundMedia {
                     file: picture.file,
                     kind,
                     smaller: false,
                     alternative: false,
+                    region,
+                    unnamed,
                 });
             }
         }

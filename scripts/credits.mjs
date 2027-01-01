@@ -20,8 +20,10 @@ function dataSources() {
   // Game database: source, licence, notice.
   const lists = read('data/gamedb/sources.tsv').trim().split('\n').slice(1)
   if (!table.length || !lists.length) throw new Error('No data sources found')
+  // Two tables can use the same source.
+  const sources = new Map(table.map(([, name, url, licence]) => [url, { name, url, licence }]))
   return [
-    ...table.map(([, name, url, licence]) => credit('data', name, licence, url)),
+    ...[...sources.values()].map(({ name, url, licence }) => credit('data', name, licence, url)),
     // Named in the text of data/SOURCES.md, not in its table.
     credit('data', 'libretro core info', 'MIT', 'https://github.com/libretro/libretro-core-info'),
     credit(
@@ -29,6 +31,12 @@ function dataSources() {
       'Recalbox BIOS list, facts only',
       'own licence, no commercial use',
       'https://gitlab.com/recalbox/recalbox',
+    ),
+    credit(
+      'data',
+      'LaunchBox alternate platform names, facts only',
+      'none stated, used on legal advice',
+      'https://gamesdb.launchbox-app.com/',
     ),
     ...lists.map((line) => {
       const [name, licence] = line.split('\t')

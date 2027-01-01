@@ -240,6 +240,7 @@ impl ScreenScraper<'_> {
                     guessed: false,
                     smaller: false,
                     provided: Some(provided.clone()),
+                    region: None,
                 })
                 .collect(),
             provided: found.fields.keys().map(|field| (*field, provided.clone())).collect(),

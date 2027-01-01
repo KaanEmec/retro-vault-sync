@@ -38,6 +38,8 @@ pub struct SavesBackup {
     pub renamed: Vec<RenamedSave>,
     /// Folders left out, because no source settles which saves they hold.
     pub left_out: Vec<String>,
+    /// No rule knows where the apps there keep saves, so none were looked for.
+    pub no_place: bool,
     /// Links there, which aren't followed. Saves behind them were not copied.
     pub links: Vec<String>,
     /// Files with console keys there, which are never copied.
@@ -106,6 +108,7 @@ pub fn backup_of(vault: &Vault, destination: i64, back: SavesBack) -> Result<Sav
             })
             .collect(),
         left_out: back.left_out,
+        no_place: back.no_place,
         links: back.links,
         keys: back.keys,
     })

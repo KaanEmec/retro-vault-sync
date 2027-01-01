@@ -149,7 +149,7 @@ test('lists with full paths ask where the device sees the folder', async () => {
   expect(roots.at(-1)).toBe('/storage/1A2B-3C4D')
 })
 
-test('a list for Steam asks for the command that starts a game when none is known', async () => {
+test('a launcher asks for the command that starts a game when none is known', async () => {
   const example = '/usr/bin/retroarch -L {core} {file}'
   const commands: (string | undefined)[] = []
   const { user } = await planned(({ request }) => {
@@ -158,7 +158,7 @@ test('a list for Steam asks for the command that starts a game when none is know
     const why = request.launchCommand ? "The program can't hold a quote." : undefined
     return { outcome: 'blocked', blockers: [{ cause: 'launch_command', example, why }] }
   })
-  expect(summary()).toHaveTextContent('How does Steam start a game?')
+  expect(summary()).toHaveTextContent('How is a game started?')
   expect(summary()).toHaveTextContent(`For example ${example}`)
   expect(startButton()).toBeDisabled()
   await user.type(screen.getByRole('textbox'), '/usr/bin/"x')
@@ -292,6 +292,17 @@ test('a warning names its cause, games and fix, and advice about the card is sho
 test('an untried target is named as such again', async () => {
   await openReview('MinUI')
   expect(summary()).toHaveTextContent('Not tried on a real device yet. Saves are untouched.')
+})
+
+test.each([
+  ['linux', true],
+  ['server', false],
+  ['card', false],
+])('a launcher that runs on %s is to be closed first: %s', async (system, isClosed) => {
+  await planned((plan) => ({ target: { ...plan.target, runsOn: [system] } }))
+  expect(summary()).toHaveTextContent('Saves are untouched.')
+  const text = summary().textContent
+  expect(text.includes('Close MinUI before exporting.')).toBe(isClosed)
 })
 
 test('a place that went away can be checked again', async () => {
@@ -444,4 +455,22 @@ test('the review of a later app of a destination shows nothing about what came b
   await planned(() => ({ update }))
   expect(screen.getByText('MinUI → /Games/Library')).toBeVisible()
   expect(screen.queryByText('Back from Handheld')).toBeNull()
+})
+
+test('names from the game database are offered where the launcher looks for artwork', async () => {
+  const { user, api } = await openReview('RetroFrame')
+  const plan = vi.spyOn(api, 'planExport')
+  expect(within(summary()).getByText('Titles and artwork stay in your vault.')).toBeVisible()
+  const names = tick('Use the names from the game database')
+  expect(names).not.toBeChecked()
+  await user.click(names)
+  await waitFor(() => expect(plan.mock.lastCall![0].databaseNames).toBe(true))
+  expect(names).toBeChecked()
+})
+
+test('other targets offer no names from the game database', async () => {
+  await openReview('MinUI')
+  expect(
+    screen.queryByRole('checkbox', { name: 'Use the names from the game database' }),
+  ).not.toBeInTheDocument()
 })

@@ -147,3 +147,9 @@ fn retroarch_family_ludo_lists_are_tab_separated() {
     let broken = render(&target("ludo"), "/r", "snes", SNES, &[], Some(b"no tabs"));
     assert!(matches!(broken, Err(PlaylistError::NotAPlaylist)));
 }
+
+#[test]
+fn ludo_finds_pictures_by_the_name_with_its_quotes() {
+    // `scrubIllegalChars` in Ludo's `thumbnail.go`.
+    assert_eq!(ludo_thumbnail_name("A&B*C/D:E`F<G>H?I|J\"K\\L"), "A_B_C_D_E_F_G_H_I_J\"K\\L");
+}

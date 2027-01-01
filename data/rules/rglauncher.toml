@@ -1,0 +1,59 @@
+# The launcher on Anbernic's Android devices. The export root is the shared storage or the memory card.
+# The only source is a guide by a user: a person chooses the folder of each console. For pictures, the
+# guide lets Skraper write a game list and a folder `images` into each console folder, as for Recalbox,
+# and wants the console folders in the card's root. The export doesn't write those, so it keeps the
+# folder `ROMs` of the guide's own steps for games.
+# Nothing says that it looks into subfolders, so all games lie directly in the console folder.
+id = "rglauncher"
+name = "RGLauncher (Anbernic)"
+product = "rglauncher"
+writer = "folders"
+runs_on = ["android"]
+version = "unknown"
+sources = [
+  "https://joeysretrohandhelds.com/guides/anbernics-rglauncher-setup-guide/",
+  "https://android.googlesource.com/platform/packages/providers/MediaProvider/+/refs/heads/main/src/com/android/providers/media/util/FileUtils.java",
+]
+folders = "vault"
+game_lists = { none = "No source says how RGLauncher keeps collections." }
+file_systems = ["exFAT", "FAT32"]
+steps = [
+  "In RGLauncher, open a console, press Select and choose ROM Setting. Remove the path that is there, and add the console's folder with the plus sign, such as ROMs/psx.",
+  "Choose Start searching for games. Do the same for each console.",
+]
+help = [
+  "This export was not tested on a device. What it says about RGLauncher comes from a guide by a user.",
+  "Without a game list, RGLauncher shows file names, as its users report. Titles and other details stay in the vault.",
+  "RGLauncher finds new games with Select, Tools, Scan rom on TF card.",
+  "For pictures, the guide uses the program Skraper with its option Recalbox, which writes a game list and pictures into each console folder. It says that the console folders must then lie in the card's root, not in ROMs.",
+  "A launcher such as ES-DE shows your titles and artwork on the same device. Export for ES-DE on Android to use it.",
+  "Each emulator needs access to the console's own folder, such as ROMs/psx. Access to ROMs alone may not be enough.",
+  "This export has no BIOS files. Each emulator looks in a folder of its own.",
+]
+not_established = [
+  "Whether RGLauncher looks into subfolders.",
+  "What RGLauncher reads of the game list that Skraper writes. The guide shows only pictures, and a comment below it says that titles come from the list too.",
+  "Whether it shows each disc of a game beside its playlist.",
+  "Which file types it shows.",
+]
+media_not_kept = [
+  "cover",
+  "back_cover",
+  "box_3d",
+  "physical_media",
+  "screenshot",
+  "title_screen",
+  "logo",
+  "marquee",
+  "fanart",
+  "mix",
+  "bezel",
+  "map",
+  "video",
+  "manual",
+  "other",
+]
+
+[roms]
+path = "ROMs/{folder}"
+subfolders = false

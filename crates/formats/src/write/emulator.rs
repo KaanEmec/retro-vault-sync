@@ -131,7 +131,16 @@ pub(super) fn check(target: &Target, game: &mut ExportGame) -> Option<String> {
         remove(game);
         return Some(problem);
     }
-    if has_core && !core.is_empty() {
+    let needs_core = has_core && Dialect::of(&target.product).needs_core;
+    if needs_core && core.is_empty() {
+        let same = listed.iter().filter(|choice| split(choice).0 == name).count();
+        if same > 1 {
+            let problem = format!("{wanted} needs a core on {}, and none is chosen.", target.name);
+            remove(game);
+            return Some(problem);
+        }
+    }
+    if has_core && (needs_core || !core.is_empty()) {
         let both =
             [(Field::Emulator, name), (Field::Core, if own.is_empty() { name } else { own })];
         game.fields.extend(both.map(|(field, value)| (field, value.to_string())));
@@ -372,6 +381,23 @@ impl There {
         self.lists.entry(path.into()).or_insert_with(read).as_ref()
     }
 
+    /// The list with the values that the target keeps in a file beside it.
+    fn user_data(
+        &mut self,
+        out: &Output,
+        path: &str,
+        game: &ExportGame,
+    ) -> Option<&gamelist::List> {
+        let read = || {
+            let dialect = Dialect::of(&out.target.product);
+            let mut list = gamelist::read(&out.read(&out.active_list(game)?)?, dialect).ok()?;
+            let data = gamelist::read_user_data(&out.read(path).unwrap_or_default());
+            gamelist::with_user_data(&mut list, &data, dialect);
+            Some(list)
+        };
+        self.lists.entry(path.into()).or_insert_with(read).as_ref()
+    }
+
     fn settings(&mut self, out: &Output, path: &str) -> Option<&HashMap<String, String>> {
         let read = || {
             let bytes = out.read(path)?;
@@ -383,7 +409,6 @@ impl There {
         self.settings.entry(path.into()).or_insert_with(read).as_ref()
     }
 
-    /// A game's choice there, and the file it is in.
     /// The file that a game's own choice is in.
     fn place(&mut self, out: &Output, game: &ExportGame) -> Option<String> {
         let place = || out.game_place(game);
@@ -393,7 +418,8 @@ impl There {
     /// A game's choice there.
     fn game(&mut self, out: &Output, path: &str, game: &ExportGame) -> Option<String> {
         let target = out.target;
-        if target.field(Field::Emulator)?.file.is_some() {
+        let own = target.field(Field::Emulator)?.file.as_deref();
+        if own.is_some_and(|file| !file.contains("{folder}")) {
             let values = self.settings(out, path)?;
             let fields = [Field::Emulator, Field::Core].into_iter();
             let fields = fields.filter_map(|field| Some((field, game_key(target, game, field)?)));
@@ -403,7 +429,10 @@ impl There {
             return Some(joined(values_of(target, &found)));
         }
         let file = shown(target, &game.entry).path;
-        let list = self.list(out, path)?;
+        let list = match own {
+            Some(_) => self.user_data(out, path, game)?,
+            None => self.list(out, path)?,
+        };
         let entry = list.entries.iter().find(|entry| entry.file == file && !entry.superseded);
         Some(entry.map_or(String::new(), |entry| joined(values_of(target, &entry.fields))))
     }

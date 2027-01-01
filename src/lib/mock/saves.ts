@@ -72,6 +72,7 @@ export function backUp(
     missingBytes: 0,
     renamed: [],
     leftOut: [],
+    noPlace: false,
     links: [],
     keys: [],
   }

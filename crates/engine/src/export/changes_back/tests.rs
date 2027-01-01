@@ -218,6 +218,16 @@ fn changes_back_a_title_that_the_export_shortened_is_no_change() {
 }
 
 #[test]
+fn changes_back_says_that_lists_of_another_kind_give_nothing_back() {
+    for target in ["launchbox", "hyperspin", "retrofe", "attract-mode", "pegasus", "ludo"] {
+        let card = remembered_at(target);
+        let brought = card.bring();
+        assert_eq!(brought.cannot, BACK, "{target}");
+        assert!(brought.unreadable.is_empty() && brought.change.is_none(), "{target}");
+    }
+}
+
+#[test]
 fn changes_back_never_takes_a_game_that_the_cards_record_doesnt_name_for_this_vault() {
     let card = remembered();
     // The record names Kite's file for another vault, as after an export from it.

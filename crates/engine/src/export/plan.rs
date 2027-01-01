@@ -25,7 +25,7 @@ use crate::vault::Vault;
 use crate::{Error, Result, arcade_list};
 use formats::arcade;
 use formats::model::{ExportGame, MediaType};
-use formats::paths::file_name;
+use formats::paths::{file_name, parent};
 use formats::rules::{self, Target};
 use formats::systems;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -100,13 +100,16 @@ pub(super) fn draft(
         .ok_or_else(|| Error::Invalid(format!("there is no folder table {:?}", target.folders)))?;
     let arcade = request.arcade_list.as_deref().map(arcade_list::read).transpose()?;
     let (mut notices, blockers) = (look.notices, look.blockers);
+    if target.keeps_only_games() {
+        notices.insert(0, Notice::OnlyGames);
+    }
     let rules: Vec<_> = drives.iter().map(|on| name_rules(&on.file_system, target)).collect();
     let common = common_rules(&rules);
     let catalog = &vault.catalog;
     // One view, so that a change in the window can't end up half in the plan.
     let (mut drafts, losses, mut checker, hashes, (all_lists, game_lists)) =
         catalog.read(|| {
-            let (drafts, losses) = gather(catalog, &request, target, folders, progress)?;
+            let (drafts, losses) = gather(catalog, &request, target, folders, &common, progress)?;
             let checker =
                 Checker::new(catalog, target, arcade, request.emulators.consoles.clone())?;
             let hashes = set_hashes(catalog, &checker, &drafts)?;
@@ -148,7 +151,12 @@ pub(super) fn draft(
     let records = Records::load(&places, target, &rules, Some(read))?;
     let mut destination = Destination::new(&places, &rules, &records, progress);
     judge(vault, &mut destination, &mut files, rivals, progress)?;
+    judge_renamed(&mut destination, &records, &games, &mut files)?;
     drop(destination);
+    let renamed = records.games_under_other_names(&files);
+    // An update offers to remove these files.
+    let stays = renamed > 0 && request.update.is_none();
+    notices.extend(stays.then_some(Notice::OtherNames { games: renamed }));
     for file in files.iter().filter(|file| file.what == What::Game && file.state == State::New) {
         if let Some(game) = file.game {
             games[game].is_new = true;
@@ -269,12 +277,15 @@ fn check(
             checker.add_set(&draft.game);
         }
     }
+    let shown = drafts.iter().filter(|draft| draft.game.excluded.is_none() && !draft.game.needed);
+    checker.same_names(shown.map(|draft| (&draft.game, &draft.choices[..])));
     for (draft, lost_names) in drafts.iter().zip(lost_names) {
         let game = &draft.game;
         match (&game.excluded, draft.folder) {
             _ if game.needed => {}
             (Some(Reason::NoConsole), _) => checker.no_console(game),
             (Some(Reason::NotSetUp), _) => checker.not_set_up(game),
+            (Some(Reason::Hidden { why }), _) => checker.hidden(game, why),
             (None, Some(folder)) => {
                 let file = draft.entry_file();
                 let starts_a_file = file.is_some() || draft.placed.playlist.is_some();
@@ -354,6 +365,38 @@ fn judge(
     Ok(())
 }
 
+/// Pictures that have the title of their game in the name get another one with the title. The app
+/// takes the older one away.
+fn judge_renamed(
+    destination: &mut Destination,
+    records: &Records,
+    games: &[PlannedGame],
+    files: &mut [PlannedFile],
+) -> Result<()> {
+    let mut older: HashMap<(String, String), Vec<&str>> = HashMap::new();
+    let key = |path: &str, games: &str| (parent(path).to_string(), games.to_string());
+    let is_named = |file: &PlannedFile| {
+        matches!(file.what, What::Media(_))
+            && file.game.is_some_and(|game| games[game].listed.picture_name.is_some())
+    };
+    if !files.iter().any(is_named) {
+        return Ok(());
+    }
+    let paths = files.iter().flat_map(|file| file.planned_as.iter().chain([&file.path]));
+    let planned: HashSet<String> = paths.map(|path| path.to_lowercase()).collect();
+    for entry in records.of_exports() {
+        if !planned.contains(&entry.path.to_lowercase()) {
+            older.entry(key(&entry.path, &entry.games)).or_default().push(&entry.path);
+        }
+    }
+    for file in files.iter_mut().filter(|file| is_named(file)) {
+        for path in older.get(&key(&file.path, &file.games)).into_iter().flatten() {
+            destination.judge_renamed(file, path)?;
+        }
+    }
+    Ok(())
+}
+
 /// The path with the file type that the picture has inside.
 fn real_path(vault: &Vault, file: &PlannedFile) -> Result<Option<String>> {
     let Source::Picture { path, .. } = &file.source else { return Ok(None) };
@@ -369,7 +412,7 @@ fn add_lists(
     progress: &dyn Progress,
 ) -> Result<()> {
     let games = present_games(plan, |index| !plan.files[index].is_blocked());
-    match lists::render(&plan.target, &plan.places, &plan.request, &games)? {
+    match lists::render(&plan.target, &plan.places, &plan.request, &games, &plan.files)? {
         lists::Rendered::DeviceRoot(example, why) => {
             plan.blockers.push(Blocker::DeviceRoot { example, why });
         }
@@ -397,6 +440,11 @@ fn add_lists(
                 plan.notices.push(Notice::UnsavedEdits { files: pending.merged.len() });
             }
             plan.notices.extend(hidden_lists(hidden));
+            // Before the export, because the person can still choose another place.
+            let (moved, notes): (Vec<_>, Vec<_>) =
+                notes.into_iter().partition(|note| note.code == "other-folder");
+            let moved = moved.into_iter().map(|note| Notice::OtherFolder { text: note.text });
+            plan.notices.extend(moved);
             let notes = notes.into_iter().map(|note| {
                 let path = note.path.unwrap_or_default();
                 (plan.places.shown(&path.to_string_lossy()), note.text)

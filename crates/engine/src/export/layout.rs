@@ -2,12 +2,14 @@
 
 use crate::catalog::releases::{Part, Release, Role};
 use crate::file_names::composed;
+use crate::identify::types::type_of;
 use formats::arcade;
 use formats::descriptors::{self, Kind};
 use formats::names;
 use formats::names::title_key;
 use formats::paths::{file_name, join, parent, resolve};
 use formats::rules::{DiscLayout, Target};
+use formats::write;
 use std::collections::BTreeSet;
 
 /// Names that say nothing about the game. Two such games in one folder would be one file.
@@ -30,12 +32,29 @@ pub(super) struct Placed {
 }
 
 impl Placed {
+    /// What starts a game that is a whole folder, as in [`ExportGame::starts`].
+    pub fn starts(&self) -> Option<String> {
+        let files = || self.files.iter().map(|(_, path)| path.as_str());
+        let is_folder = self.playlist.is_none() && files().all(|path| path != self.entry);
+        is_folder.then(|| write::start_of(&self.entry, files()).unwrap_or_default().to_string())
+    }
+
     /// Puts all files into a folder below the console folder.
     pub fn move_into(&mut self, folder: &str) {
         let files = self.files.iter_mut().map(|(_, path)| path);
         let playlist = self.playlist.iter_mut().map(|(path, _)| path);
         for path in files.chain(playlist).chain(&mut self.single_discs).chain([&mut self.entry]) {
             *path = join(folder, path);
+        }
+    }
+
+    /// Gives a game of one file another file name.
+    pub fn rename(&mut self, new: &str) {
+        let [(_, path)] = &mut self.files[..] else { return };
+        if new != path {
+            self.renamed_from.get_or_insert_with(|| path.clone());
+            self.entry = new.into();
+            *path = new.into();
         }
     }
 }
@@ -68,6 +87,14 @@ pub(super) fn reachable<'a>(target: &Target, folder: &'a str, entry: &str) -> &'
     let left = (most as usize).saturating_sub(entry.matches('/').count());
     let end = folder.match_indices('/').map(|(at, _)| at).chain([folder.len()]);
     end.take(left).last().map_or("", |end| &folder[..end])
+}
+
+/// Like [`split_type`], but the picture cartridges of PICO-8 keep both parts of their type.
+pub(super) fn split_whole_type(name: &str) -> (&str, &str) {
+    match type_of(name).as_str() {
+        "p8.png" => name.split_at(name.len() - ".p8.png".len()),
+        _ => split_type(name),
+    }
 }
 
 pub(super) fn split_type(name: &str) -> (&str, &str) {
@@ -153,6 +180,7 @@ pub(super) fn place(release: &Release, discs: DiscLayout, with_playlists: bool) 
     };
     let nested = !others.iter().all(|(_, other)| is_full(other));
     let (entry, folder) = match discs {
+        DiscLayout::OneFolder => (format!("{stem}/{name}"), stem.to_string()),
         _ if !is_disc => (name.clone(), String::new()),
         DiscLayout::FolderAsFile => (format!("{name}/{name}"), name.clone()),
         DiscLayout::OwnFolder => (format!("{stem}/{name}"), stem.to_string()),
