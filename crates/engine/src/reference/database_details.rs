@@ -3,7 +3,10 @@
 //! by its set name, which is the same in every arcade list. A file name alone never fills a
 //! detail: the game may be another than its name says. Only empty fields are filled: a value of an
 //! imported library, an edit and a field that the person cleared all stay. Where databases
-//! differ, the first one in the order of [`Reference`] gives the value and the others are kept.
+//! differ, the best value is taken, as [`best_details`] decides, and the others are kept.
+//!
+//! [`better`] finds values that are better than those the vault has. Nothing is replaced with
+//! them until the person says so.
 
 use std::collections::BTreeMap;
 
@@ -11,10 +14,11 @@ use formats::arcade::has_sets;
 use formats::model::Field;
 use formats::paths::file_stem;
 
-use super::Reference;
+use super::best_details::{self, Meaning, Said, source_of};
+use super::{Reference, database_files};
 use crate::Result;
 use crate::catalog::Catalog;
-use crate::catalog::database_details::Found;
+use crate::catalog::database_details::{Found, Impersonal, Unfilled};
 use crate::progress::Progress;
 
 #[cfg(test)]
@@ -57,41 +61,139 @@ pub fn find(
         let only: std::collections::HashSet<&i64> = only.iter().collect();
         games.retain(|game| only.contains(&game.release));
     }
+    let order = database_files::chosen_order(catalog)?;
     let mut found = Vec::new();
+    for_each(&games, progress, |game| {
+        let release = game.release;
+        let mut said = said_of(reference, game, &order)?;
+        said.retain(|field, _| game.empty.contains(field));
+        if said.is_empty() {
+            return Ok(());
+        }
+        let removed = catalog.removed_values(release)?;
+        for (field, mut said) in said {
+            // One that the person deleted fills nothing. It stays with the others for its Undo.
+            let gone = take_removed(field, &mut said, &removed);
+            if !said.is_empty() {
+                best_details::sort(field, &mut said);
+                let values = said.into_iter().chain(gone).map(|said| (said.database, said.value));
+                found.push(Found { release, field, values: values.collect() });
+            }
+        }
+        Ok(())
+    })?;
+    Ok(found)
+}
+
+/// A detail for which the databases have a better value than the vault.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Better {
+    pub release: i64,
+    pub field: Field,
+    /// What the vault has.
+    pub shown: String,
+    /// The databases whose value agrees with the better one, the one that gives it first.
+    pub by: Vec<String>,
+    /// What every database says, as `(database, value)`, the better one first.
+    pub values: Vec<(String, String)>,
+}
+
+/// The details of every game for which the databases know a better value, and changes nothing.
+/// A detail that the person edited or cleared is left out, and so is a value they deleted.
+pub fn better(
+    catalog: &Catalog,
+    reference: &Reference,
+    progress: &dyn Progress,
+) -> Result<Vec<Better>> {
+    let games = catalog.games_for_databases(&FIELDS)?;
+    let shown = catalog.impersonal_values()?;
+    let order = database_files::chosen_order(catalog)?;
+    let mut found = Vec::new();
+    for_each(&games, progress, |game| {
+        let Some(shown) = shown.get(&game.release) else { return Ok(()) };
+        let mut said = said_of(reference, game, &order)?;
+        for Impersonal { field, value: shown, is_library } in shown {
+            let (field, is_library) = (*field, *is_library);
+            if !best_details::is_compared(field) {
+                continue;
+            }
+            let Some(mut said) = said.remove(&field) else { continue };
+            // Few games have one, and asking for each would take as long as all the rest.
+            if best_details::better(field, shown, is_library, &said).is_none() {
+                continue;
+            }
+            let gone = take_removed(field, &mut said, &catalog.removed_values(game.release)?);
+            let Some(at) = best_details::better(field, shown, is_library, &said) else { continue };
+            let best = said.remove(at);
+            best_details::sort(field, &mut said);
+            said.insert(0, best);
+            let meaning = Meaning::of(field, &said[0].value);
+            let agree =
+                said.iter().filter(|other| meaning.agrees(&Meaning::of(field, &other.value)));
+            let mut by: Vec<String> = Vec::new();
+            for said in agree {
+                if !by.contains(&said.database) {
+                    by.push(said.database.clone());
+                }
+            }
+            let values = said.into_iter().chain(gone).map(|said| (said.database, said.value));
+            found.push(Better {
+                release: game.release,
+                field,
+                shown: shown.clone(),
+                by,
+                values: values.collect(),
+            });
+        }
+        Ok(())
+    })?;
+    Ok(found)
+}
+
+fn for_each(
+    games: &[Unfilled],
+    progress: &dyn Progress,
+    mut work: impl FnMut(&Unfilled) -> Result<()>,
+) -> Result<()> {
     for (index, game) in games.iter().enumerate() {
         if index % 1000 == 0 {
             progress.check()?;
             progress.report("details", index as u64, games.len() as u64, "");
         }
-        let name = match has_sets(&game.system) {
-            true => Some(file_stem(&game.file)),
-            false => game.entry.as_deref(),
-        };
-        let Some(name) = name else { continue };
-        let mut values: BTreeMap<Field, Vec<(String, String)>> = BTreeMap::new();
-        for detail in reference.details(&game.system, &[name])? {
-            if let Some((field, value)) = value_of(&detail.key, &detail.value)
-                && game.empty.contains(&field)
-            {
-                values.entry(field).or_default().push((detail.database, value));
-            }
-        }
-        let release = game.release;
-        if !values.is_empty() {
-            // One that the person deleted fills nothing. It stays with the others for its Undo.
-            let removed = catalog.removed_values(release)?;
-            let is_removed = |field: Field, value: &str| {
-                removed.iter().any(|(other, gone)| *other == field && gone == value)
-            };
-            values.retain(|&field, found| {
-                found.sort_by_key(|(_, value)| is_removed(field, value));
-                !is_removed(field, &found[0].1)
+        work(game)?;
+    }
+    progress.check()
+}
+
+/// What the databases say of a game. `order` is the person's order of the databases.
+fn said_of(
+    reference: &Reference,
+    game: &Unfilled,
+    order: &[String],
+) -> Result<BTreeMap<Field, Vec<Said>>> {
+    let mut all: BTreeMap<Field, Vec<Said>> = BTreeMap::new();
+    let name = match has_sets(&game.system) {
+        true => Some(file_stem(&game.file)),
+        false => game.entry.as_deref(),
+    };
+    let Some(name) = name else { return Ok(all) };
+    for detail in reference.details(&game.system, &[name])? {
+        if let Some((field, value)) = value_of(&detail.key, &detail.value) {
+            all.entry(field).or_default().push(Said {
+                source: source_of(&detail.list, &detail.key),
+                place: order.iter().position(|id| *id == detail.id),
+                database: detail.database,
+                value,
             });
         }
-        found.extend(values.into_iter().map(|(field, values)| Found { release, field, values }));
     }
-    progress.check()?;
-    Ok(found)
+    Ok(all)
+}
+
+/// Takes out the values that the person deleted from the detail's alternatives.
+fn take_removed(field: Field, said: &mut Vec<Said>, removed: &[(Field, String)]) -> Vec<Said> {
+    said.extract_if(.., |said| removed.iter().any(|(of, gone)| *of == field && *gone == said.value))
+        .collect()
 }
 
 /// The field that a detail fills, by the key that a list gives it: libretro's keys, MAME's, and
@@ -115,13 +217,25 @@ fn value_of(key: &str, value: &str) -> Option<(Field, String)> {
     if field == Field::Players {
         return Some((field, players(value)?));
     }
-    let is_year = value.len() == 4 && value.bytes().all(|b| b.is_ascii_digit());
-    // MAME writes `199?` for a year it doesn't know, and `<unknown>` for a maker.
+    // MAME writes `199?` for a year it doesn't know, `<unknown>` for a maker, and `bootleg` or
+    // `hack`, sometimes with a name in brackets, where nobody has the rights.
     let is_known = match field {
-        Field::ReleaseDate => is_year,
-        _ => !value.is_empty() && value != "<unknown>",
+        Field::ReleaseDate => is_date(value),
+        Field::Developer => {
+            let word = value.split(" (").next().unwrap_or_default();
+            !["", "<unknown>", "bootleg", "hack"].contains(&word)
+        }
+        _ => !value.is_empty(),
     };
     is_known.then(|| (field, value.to_string()))
+}
+
+/// A year, or a date such as `1991-07-15` or `1991-07`.
+fn is_date(value: &str) -> bool {
+    let parts: Vec<&str> = value.split('-').collect();
+    let lengths: Vec<usize> = parts.iter().map(|part| part.len()).collect();
+    [&[4][..], &[4, 2], &[4, 2, 2]].contains(&&lengths[..])
+        && parts.iter().all(|part| part.bytes().all(|b| b.is_ascii_digit()))
 }
 
 /// `2` from libretro and MAME, `2P sim` from nplayers.ini, as `1-2`. Nothing for `???` or

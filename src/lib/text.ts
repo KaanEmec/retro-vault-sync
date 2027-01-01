@@ -2053,7 +2053,7 @@ export const text = {
     chooseFileText: 'A list, or a zip of many lists, that you downloaded yourself',
     listLabel: 'Game databases, first wins',
     order:
-      'When two databases give a different detail, the higher one fills it in. Your edits and imported details always stay.',
+      'When databases give different details, the best one for each detail fills it in: one that two of them share, or the one that knows it best. Between two that are equally good, the higher one wins. Your edits and imported details always stay.',
     checkText:
       'Only Check now asks the sites, and only for the date of each list. The request names only the app and its version. Credits are in About and logs.',
     checkNow: 'Check now',

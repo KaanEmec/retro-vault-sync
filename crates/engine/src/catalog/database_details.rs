@@ -20,8 +20,16 @@ pub struct Unfilled {
     pub empty: Vec<Field>,
 }
 
-/// What the databases said of one field of a game, as `(database, value)` in the order in
-/// which databases are used.
+/// A detail of a game that the person neither edited nor cleared.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Impersonal {
+    pub field: Field,
+    pub value: String,
+    /// An imported library gave it, not a database.
+    pub is_library: bool,
+}
+
+/// What the databases said of one field of a game, as `(database, value)`, the best one first.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Found {
     pub release: i64,
@@ -33,7 +41,13 @@ impl Catalog {
     /// Games that lack any of `fields`. A value of a source, an edit and a field that the
     /// person cleared all count as there.
     pub fn unfilled(&self, fields: &[Field]) -> Result<Vec<Unfilled>> {
-        let rows = self.rows(
+        let games = self.games_for_databases(fields)?;
+        Ok(games.into_iter().filter(|game| !game.empty.is_empty()).collect())
+    }
+
+    /// Every game with a file, and which of `fields` it lacks.
+    pub fn games_for_databases(&self, fields: &[Field]) -> Result<Vec<Unfilled>> {
+        self.rows(
             "SELECT r.id, r.system,
                (SELECT f.name FROM release_files f WHERE f.release_id = r.id
                 ORDER BY f.is_entry DESC, f.position LIMIT 1) AS name,
@@ -55,12 +69,28 @@ impl Catalog {
                     empty: empty.collect(),
                 })
             },
-        )?;
-        Ok(rows.into_iter().filter(|game| !game.empty.is_empty()).collect())
+        )
     }
 
-    /// Fills each empty field with the first database's value, and keeps the values of the
-    /// others that differ from it. A field that has a value, an edit or was cleared meanwhile
+    /// The details of each game that the person neither edited nor cleared.
+    pub fn impersonal_values(&self) -> Result<HashMap<i64, Vec<Impersonal>>> {
+        let rows = self.rows(
+            "SELECT release_id, field, imported, source_id IS NOT NULL FROM release_fields
+             WHERE imported IS NOT NULL AND edited IS NULL AND NOT cleared",
+            [],
+            |r| Ok((r.get(0)?, r.get::<_, String>(1)?, r.get(2)?, r.get(3)?)),
+        )?;
+        let mut values: HashMap<i64, Vec<Impersonal>> = HashMap::new();
+        for (release, field, value, is_library) in rows {
+            if let Some(field) = Field::parse(&field) {
+                values.entry(release).or_default().push(Impersonal { field, value, is_library });
+            }
+        }
+        Ok(values)
+    }
+
+    /// Fills each empty field with the first value, and keeps the values of the other databases
+    /// that differ from it. A field that has a value, an edit or was cleared meanwhile
     /// stays as it is. The whole run is one change that Undo takes back. Returns how many
     /// games and fields it filled.
     pub fn fill_from_databases(&self, found: &[Found]) -> Result<(usize, usize)> {

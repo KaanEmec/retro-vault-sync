@@ -1,0 +1,83 @@
+# Which database to believe for which detail, when several say something else, and which of them
+# count as one. `crates/engine/src/reference/best_details.rs` reads it.
+
+# A list belongs to the first source whose `list` begins its name, in upper or lower case, and
+# whose `keys` have the key that the list gives the detail. Sources with the same `origin` took
+# their details from one another, so together they count once. A list that fits none still gives
+# its values, but never counts as a second opinion.
+
+# mamedev.org. The list is written by the program itself, from its drivers.
+[[source]]
+id = "mame"
+origin = "mame"
+list = "MAME"
+keys = ["year", "manufacturer", "players"]
+
+# Its drivers follow MAME's, with the same set names, years and makers. In a vault of 824 games
+# both named the same year for all 283 arcade games that both know.
+[[source]]
+id = "fbneo"
+origin = "mame"
+list = "FinalBurn Neo"
+keys = ["year", "manufacturer", "players"]
+
+# Arcade Belgium counts the players itself. It takes only the names of the sets from MAME.
+[[source]]
+id = "nplayers"
+origin = "nplayers"
+keys = ["NPlayers"]
+
+# AntoPISA makes both files from one list of categories.
+[[source]]
+id = "catver"
+origin = "catver"
+keys = ["Category"]
+
+[[source]]
+id = "genre"
+origin = "catver"
+list = "genre"
+keys = ["genre"]
+
+# libretro's own lists for consoles. All of them come as one database.
+[[source]]
+id = "libretro"
+origin = "libretro"
+keys = ["genre", "releaseyear", "users", "developer", "publisher", "franchise"]
+
+# The best source of each detail first. `library` is the value that the vault has from an
+# imported library. A source before it is believed alone. One behind it, or one that isn't
+# named, needs a second one of another origin that agrees. Empty details are filled in the same
+# order. A detail whose line doesn't name `library` is filled, and never compared with what the
+# vault has.
+[order]
+# Libraries often name the release at home, or 1 January for a year that is all they know. For
+# consoles they have whole dates, and libretro only the year.
+release_date = ["mame", "fbneo", "library", "libretro"]
+players = ["nplayers", "mame", "fbneo", "library", "libretro"]
+# MAME's maker is often the one who sold the machine, and libretro's genres are coarse.
+genre = ["library", "catver", "genre", "libretro"]
+developer = ["library", "mame", "fbneo", "libretro"]
+publisher = ["library", "libretro"]
+series = ["library", "libretro"]
+
+# Other names of one genre or maker. Case, accents, spaces and punctuation don't matter, and
+# neither does what a company's name ends with, such as `Co., Ltd.`
+[same.genre]
+"Shooter" = ["Shoot'em Up", "Shmup"]
+"Beat'em Up" = ["Brawler"]
+"Fighting" = ["Fighter"]
+"Platform" = ["Platformer", "Platform Game"]
+"Role Playing" = ["RPG", "Role Playing Game", "Role Playing Games", "Role Playing (RPG)"]
+"Racing" = ["Race", "Racer"]
+"Sports" = ["Sport"]
+"Light Gun" = ["Lightgun Shooter"]
+
+[same.maker]
+"Alpha Denshi" = ["ADK"]
+"Eighting" = ["8ing"]
+"Electronic Arts" = ["EA"]
+"Ocean" = ["Ocean Software"]
+"Rare" = ["Rareware"]
+"Sega" = ["Sega Enterprises"]
+"THQ" = ["THQ Software"]

@@ -24,6 +24,7 @@ use tempfile::NamedTempFile;
 use super::database_sources::{self, Downloaded};
 use super::write::{self, ListRow, SCHEMA};
 use super::{arcade_sets, connect, database_details, unreadable};
+use crate::catalog::Catalog;
 use crate::error::IoPath;
 use crate::progress::Progress;
 use crate::vault::Vault;
@@ -132,10 +133,14 @@ pub fn in_order(vault: &Vault, project: &Path) -> Result<Vec<(String, PathBuf)>>
     for path in files(&folder(vault))? {
         all.push((stem(&path.to_string_lossy()).to_string(), path));
     }
-    let order = vault.catalog.meta(ORDER)?.unwrap_or_default();
-    let order: Vec<String> = serde_json::from_str(&order).unwrap_or_default();
+    let order = chosen_order(&vault.catalog)?;
     all.sort_by_key(|(id, _)| order.iter().position(|known| known == id).unwrap_or(usize::MAX));
     Ok(all)
+}
+
+/// The ids of the databases as the person put them in order, empty until they do.
+pub(crate) fn chosen_order(catalog: &Catalog) -> Result<Vec<String>> {
+    Ok(serde_json::from_str(&catalog.meta(ORDER)?.unwrap_or_default()).unwrap_or_default())
 }
 
 /// Puts the databases in this order. It has to name each of them once.

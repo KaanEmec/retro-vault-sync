@@ -1,10 +1,10 @@
-//! Filling empty details of every game from a database that knows all of them, and taking the
-//! run back.
+//! Filling empty details of every game from a database that knows all of them, taking the run
+//! back, and finding better values than those that a library gave.
 
 use crate::measure::Results;
 use crate::{Result, expect};
 use engine::reference::Reference;
-use engine::reference::database_details::{FIELDS, fill};
+use engine::reference::database_details::{FIELDS, better, fill};
 use engine::reference::database_files::{add, files, read};
 use engine::vault::Vault;
 use formats::paths::file_stem;
@@ -38,7 +38,7 @@ pub fn work(vault: &Vault, folder: &Path, results: &mut Results) -> Result<()> {
             .or_insert_with(|| format!("clrmamepro (\n\tname \"{list}\"\n)\n\n"));
         writeln!(
             text,
-            "game (\n\tcomment \"{}\"\n\tgenre \"Racing\"\n\treleaseyear \"1994\"\n\tusers 2\n\t\
+            "game (\n\tcomment \"{}\"\n\tgenre \"Racing\"\n\treleaseyear \"1994-05-02\"\n\tusers 2\n\t\
              developer \"Studio\"\n\tpublisher \"House\"\n\tfranchise \"Series\"\n\t\
              rom ( crc 00000001 )\n)\n",
             file_stem(&game.file)
@@ -57,8 +57,13 @@ pub fn work(vault: &Vault, folder: &Path, results: &mut Results) -> Result<()> {
     let members: Vec<(&str, &[u8])> =
         members.iter().map(|(name, text)| (name.as_str(), *text)).collect();
     let databases = folder.join("databases");
-    fixtures::write(folder, "details.zip", &fixtures::zip(&members));
-    add(read(&folder.join("details.zip"), &databases, &())?, &databases, &BTreeMap::new(), None)?;
+    let add_database = |name: &str| -> Result<()> {
+        fixtures::write(folder, name, &fixtures::zip(&members));
+        let database = read(&folder.join(name), &databases, &())?;
+        add(database, &databases, &BTreeMap::new(), None)?;
+        Ok(())
+    };
+    add_database("details.zip")?;
     let (reference, broken) = Reference::open_all(&files(&databases)?);
     expect("databases that can't be read", broken.len(), 0)?;
 
@@ -71,5 +76,27 @@ pub fn work(vault: &Vault, folder: &Path, results: &mut Results) -> Result<()> {
     results.time("details: undo the run", 30_000, 1, |_| {
         Ok(engine::manage::undo(vault, change.id)?)
     })?;
-    expect("games still to fill", catalog.unfilled(&FIELDS)?.len() >= known, true)
+    expect("games still to fill", catalog.unfilled(&FIELDS)?.len() >= known, true)?;
+
+    // A library gives every game all six details, and knows only the year of the release. Both
+    // databases know the day, so each game has one better value: the most that one detail can have.
+    let library = catalog.add_source("es-de", None, "/speed")?;
+    let db = rusqlite::Connection::open(vault.root().join(engine::catalog::FILE_NAME))?;
+    let had = ["Racing", "1994", "1-2", "Studio", "House", "Series"];
+    for (field, value) in FIELDS.iter().zip(had) {
+        db.execute(
+            "INSERT OR REPLACE INTO release_fields (release_id, field, imported, source_id)
+             SELECT release_id, ?1, ?2, ?3 FROM matches WHERE database = 'speed'",
+            (field.as_str(), value, library),
+        )?;
+    }
+    drop(db);
+    add_database("more details.zip")?;
+    drop(reference);
+    let (reference, broken) = Reference::open_all(&files(&databases)?);
+    expect("databases that can't be read", broken.len(), 0)?;
+    let found = results.time("details: find better ones in 2 databases", 30_000, 3, |_| {
+        Ok(better(catalog, &reference, &())?)
+    })?;
+    expect("better details", found.len(), known)
 }

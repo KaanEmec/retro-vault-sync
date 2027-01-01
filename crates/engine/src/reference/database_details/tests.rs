@@ -303,7 +303,6 @@ const NPLAYERS: &str = ";; NPlayers 0.278 / invented ;;\n[NPlayers]\norbitk=2P a
 #[test]
 fn an_arcade_game_gets_its_genre_and_players_by_set_name() {
     let (dir, _vault_dir, vault) = setup();
-    // The order in which they were added is the order in which they count.
     add_file(dir.path(), "catver.ini", CATVER);
     add_file(dir.path(), "nplayers.ini", NPLAYERS);
     add_file(dir.path(), "mame0289.xml", LISTXML);
@@ -323,7 +322,7 @@ fn an_arcade_game_gets_its_genre_and_players_by_set_name() {
         some(&["Shooter / Flying * Mature *", "", "1-2", "", "", ""])
     );
     assert_eq!(all_shown(&vault, console), some(&["", "", "", "", "", ""]));
-    // nplayers.ini came first and gives the players. MAME's other number is kept beside it.
+    // nplayers.ini knows the players best. MAME's other number is kept beside it.
     let values = vault.catalog.database_values(kite).unwrap();
     let players = [("nplayers.ini", "1-2"), ("mame0289.xml", "1-4")];
     assert_eq!(values[&Field::Players], players.map(|(d, v)| (d.to_string(), v.to_string())));
@@ -331,7 +330,7 @@ fn an_arcade_game_gets_its_genre_and_players_by_set_name() {
 }
 
 #[test]
-fn the_first_database_gives_the_value_and_one_that_agrees_is_kept_once() {
+fn the_best_database_gives_the_value_and_one_that_agrees_is_kept_once() {
     let (dir, _vault_dir, vault) = setup();
     add_file(dir.path(), "mame0289.xml", LISTXML);
     add_file(dir.path(), "nplayers.ini", NPLAYERS);
@@ -340,10 +339,11 @@ fn the_first_database_gives_the_value_and_one_that_agrees_is_kept_once() {
     let kite = add_game(&vault, "arcade", "orbitk.zip");
     fill(&vault.catalog, &reference(dir.path()), &()).unwrap();
     let values = vault.catalog.database_values(kite).unwrap();
-    let players = [("mame0289.xml", "1-4"), ("nplayers.ini", "1-2")];
+    // Whatever the order in which they came.
+    let players = [("nplayers.ini", "1-2"), ("mame0289.xml", "1-4")];
     assert_eq!(values[&Field::Players], players.map(|(d, v)| (d.to_string(), v.to_string())));
-    assert_eq!(values[&Field::Genre], [("genre.ini".to_string(), "Shooter / Flying".to_string())]);
-    assert_eq!(shown(&vault, kite, Field::Players).as_deref(), Some("1-4"));
+    assert_eq!(values[&Field::Genre], [("catver.ini".to_string(), "Shooter / Flying".to_string())]);
+    assert_eq!(shown(&vault, kite, Field::Players).as_deref(), Some("1-2"));
 
     // A library imported later replaces what a database filled, and the database is no longer
     // named for it.
@@ -352,6 +352,119 @@ fn the_first_database_gives_the_value_and_one_that_agrees_is_kept_once() {
     catalog.merge_fields(kite, &details(Some(source), &[(Field::Players, "1-3")])).unwrap();
     assert_eq!(shown(&vault, kite, Field::Players).as_deref(), Some("1-3"));
     assert!(!catalog.database_values(kite).unwrap().contains_key(&Field::Players));
+}
+
+/// An arcade game with these details from a library.
+fn from_library(vault: &Vault, file: &str, values: &[(Field, &str)]) -> i64 {
+    let game = add_game(vault, "arcade", file);
+    let source = vault.catalog.add_source("es-de", None, "/cards/old").unwrap();
+    vault.catalog.merge_fields(game, &details(Some(source), values)).unwrap();
+    game
+}
+
+/// libretro's shape of a list, here for arcade games, with a genre that catver.ini shares.
+const SHARED: &str = "clrmamepro (\n\tname \"Arcade\"\n)\n\ngame (\n\tname \"orbitk\"\n\
+                      \tgenre \"Shoot'em Up\"\n\trom ( name a.bin crc 0000000C )\n)\n";
+
+#[test]
+fn better_values_are_found_and_nothing_changes_by_itself() {
+    let (dir, _vault_dir, vault) = setup();
+    add_file(dir.path(), "mame0289.xml", LISTXML);
+    add_file(dir.path(), "catver.ini", CATVER);
+    let catalog = &vault.catalog;
+    let had = [
+        (Field::ReleaseDate, "1992-03-01"),
+        (Field::Players, "4"),
+        (Field::Genre, "Puzzle"),
+        (Field::Developer, "Somebody"),
+    ];
+    let kite = from_library(&vault, "orbitk.zip", &had);
+    let before = catalog.releases(&[kite]).unwrap();
+    let year = Better {
+        release: kite,
+        field: Field::ReleaseDate,
+        shown: "1992-03-01".into(),
+        by: vec!["mame0289.xml".into()],
+        values: vec![("mame0289.xml".into(), "1991".into())],
+    };
+    let found = better(catalog, &reference(dir.path()), &()).unwrap();
+    assert_eq!(
+        found,
+        std::slice::from_ref(&year),
+        "the library knows genre and maker better than one list"
+    );
+
+    // Two lists that agree on the genre, each in its own words.
+    add_file(dir.path(), "arcade.dat", SHARED);
+    let reference = reference(dir.path());
+    let found = better(catalog, &reference, &()).unwrap();
+    let genre = Better {
+        field: Field::Genre,
+        shown: "Puzzle".into(),
+        by: vec!["catver.ini".into(), "arcade.dat".into()],
+        values: vec![
+            ("catver.ini".into(), "Shooter / Flying".into()),
+            ("arcade.dat".into(), "Shoot'em Up".into()),
+        ],
+        ..year.clone()
+    };
+    assert_eq!(found, [genre, year]);
+
+    // Filling in empty details leaves them alone.
+    assert_eq!(fill(catalog, &reference, &()).unwrap(), Filled::default());
+    assert_eq!(catalog.releases(&[kite]).unwrap(), before);
+    assert_eq!(catalog.last_change().unwrap(), None);
+}
+
+#[test]
+fn nothing_better_is_found_for_an_edited_or_cleared_detail_or_a_deleted_value() {
+    let (dir, _vault_dir, vault) = setup();
+    add_file(dir.path(), "mame0289.xml", LISTXML);
+    add_file(dir.path(), "nplayers.ini", NPLAYERS);
+    let catalog = &vault.catalog;
+    let had = [(Field::ReleaseDate, "1992"), (Field::Players, "1")];
+    let kite = from_library(&vault, "orbitk.zip", &had);
+    let found = || {
+        let found = better(catalog, &reference(dir.path()), &()).unwrap();
+        found.into_iter().map(|found| (found.field, found.values)).collect::<Vec<_>>()
+    };
+    assert_eq!(found().len(), 2);
+    catalog.edit(&[kite], Field::ReleaseDate, &Edit::Set("1990".into())).unwrap();
+    catalog.remove_value(kite, Field::Players, "1-2").unwrap();
+    // The next best one, and the deleted one stays last.
+    let said = |by: &str, value: &str| (by.to_string(), value.to_string());
+    let players = vec![said("mame0289.xml", "1-4"), said("nplayers.ini", "1-2")];
+    assert_eq!(found(), [(Field::Players, players)]);
+    catalog.edit(&[kite], Field::Players, &Edit::Clear).unwrap();
+    assert_eq!(found(), []);
+}
+
+#[test]
+fn the_answer_is_the_same_whatever_the_order_in_which_databases_were_added() {
+    let files = [
+        ("mame0289.xml", LISTXML),
+        ("nplayers.ini", NPLAYERS),
+        ("catver.ini", CATVER),
+        ("arcade.dat", SHARED),
+    ];
+    let run = |order: [usize; 4]| {
+        let (dir, _vault_dir, vault) = setup();
+        for at in order {
+            add_file(dir.path(), files[at].0, files[at].1);
+        }
+        let had = [(Field::ReleaseDate, "1992"), (Field::Players, "1"), (Field::Genre, "Puzzle")];
+        from_library(&vault, "orbitk.zip", &had);
+        let empty = add_game(&vault, "mame", "orbitk.zip");
+        let reference = reference(dir.path());
+        let better = better(&vault.catalog, &reference, &()).unwrap();
+        fill(&vault.catalog, &reference, &()).unwrap();
+        (better, all_shown(&vault, empty), vault.catalog.database_values(empty).unwrap())
+    };
+    let first = run([0, 1, 2, 3]);
+    assert_eq!(first.0.len(), 3);
+    for order in [[3, 2, 1, 0], [1, 3, 0, 2], [2, 0, 3, 1]] {
+        assert_eq!(run(order), first);
+    }
 }
 
 #[test]
@@ -365,7 +478,12 @@ fn values_are_read_in_the_app_s_form_and_unknown_ones_are_left_out() {
         ("players", "0", None),
         ("year", "199?", None),
         ("releaseyear", "1996", Some((Field::ReleaseDate, "1996"))),
+        ("releaseyear", "1996-07-15", Some((Field::ReleaseDate, "1996-07-15"))),
+        ("releaseyear", "19960715", None),
         ("manufacturer", "<unknown>", None),
+        ("manufacturer", "bootleg (Somebody)", None),
+        ("manufacturer", "hack", None),
+        ("manufacturer", "Hackers", Some((Field::Developer, "Hackers"))),
         ("franchise", " Orbit ", Some((Field::Series, "Orbit"))),
         ("VerAdded", ".37b16", None),
         ("genre", "", None),

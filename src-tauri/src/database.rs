@@ -265,7 +265,8 @@ fn installed_version(app: &App) -> String {
     lists.iter().map(|list| list.version.as_str()).max().unwrap_or_default().into()
 }
 
-/// Puts the databases in this order: the first one wins where two differ.
+/// Puts the databases in this order: the first one wins where two differ on a match, or give
+/// details that are equally good.
 pub fn set_database_order(app: &App, ids: Vec<String>) -> Result<()> {
     let vault = app.vault()?;
     Ok(database_files::set_order(&vault, &path(app), &ids)?)

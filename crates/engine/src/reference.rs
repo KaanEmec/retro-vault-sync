@@ -15,6 +15,7 @@ use rusqlite::{Connection, OpenFlags, OptionalExtension, params, params_from_ite
 use crate::{Error, Result, hash};
 
 pub mod arcade_sets;
+pub mod best_details;
 pub mod database_details;
 pub mod database_download;
 pub mod database_files;
@@ -103,6 +104,8 @@ pub struct Reference {
     dbs: Vec<Connection>,
     /// Whether each database has details of games, as added files can.
     has_details: Vec<bool>,
+    /// The name of each database's file without its ending, which is the id of an added one.
+    names: Vec<String>,
     /// Titles per database and console, read on the first unknown name.
     titles: RefCell<HashMap<(usize, String), Vec<Candidate>>>,
 }
@@ -112,6 +115,10 @@ pub struct Reference {
 pub struct Detail {
     /// The source of its list, such as `libretro-database` or `catver.ini`.
     pub database: String,
+    /// The name of its list, such as `MAME`.
+    pub list: String,
+    /// The id of the added database, as the order of Settings names it.
+    pub id: String,
     /// As the list writes it, such as `Category`, `users` or `year`.
     pub key: String,
     pub value: String,
@@ -161,19 +168,20 @@ fn numbers(title: &str) -> Vec<String> {
 impl Reference {
     /// No database.
     pub fn none() -> Self {
-        Self { dbs: Vec::new(), has_details: Vec::new(), titles: RefCell::default() }
+        let (dbs, has_details, names) = (Vec::new(), Vec::new(), Vec::new());
+        Self { dbs, has_details, names, titles: RefCell::default() }
     }
 
     /// Opens the database read-only. A file that is not there is not an error.
     pub fn open(path: &Path) -> Result<Self> {
         let mut found = Self::none();
         if let Some(db) = connect(path)? {
-            found.add(db)?;
+            found.add(path, db)?;
         }
         Ok(found)
     }
 
-    fn add(&mut self, db: Connection) -> Result<()> {
+    fn add(&mut self, path: &Path, db: Connection) -> Result<()> {
         let has_details = db
             .query_row(
                 "SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name = 'details'",
@@ -182,6 +190,7 @@ impl Reference {
             )
             .map_err(unreadable)?;
         self.has_details.push(has_details == 1);
+        self.names.push(path.file_stem().unwrap_or_default().to_string_lossy().into_owned());
         self.dbs.push(db);
         Ok(())
     }
@@ -192,7 +201,7 @@ impl Reference {
     pub fn open_all(paths: &[PathBuf]) -> (Self, Vec<Error>) {
         let (mut found, mut broken) = (Self::none(), Vec::new());
         for file in paths {
-            match connect(file).and_then(|db| db.map_or(Ok(()), |db| found.add(db))) {
+            match connect(file).and_then(|db| db.map_or(Ok(()), |db| found.add(file, db))) {
                 Ok(()) => {}
                 Err(error) => broken.push(error),
             }
@@ -287,10 +296,11 @@ impl Reference {
     pub fn details(&self, system: &str, names: &[&str]) -> Result<Vec<Detail>> {
         let is_arcade = has_sets(system);
         let mut found = Vec::new();
-        for (db, _) in self.dbs.iter().zip(&self.has_details).filter(|(_, has)| **has) {
+        let all = self.dbs.iter().zip(&self.names).zip(&self.has_details);
+        for ((db, id), _) in all.filter(|(_, has)| **has) {
             let mut query = db
                 .prepare_cached(
-                    "SELECT l.source, l.system, d.field, d.value FROM details d
+                    "SELECT l.source, l.system, l.name, d.field, d.value FROM details d
                      JOIN lists l ON l.id = d.list_id
                      WHERE d.name = ?1 AND d.field <> 'set' ORDER BY d.list_id, d.rowid",
                 )
@@ -298,17 +308,22 @@ impl Reference {
             for name in names {
                 let rows = query
                     .query_map([name], |r| {
-                        let list: Option<String> = r.get(1)?;
-                        let detail =
-                            Detail { database: r.get(0)?, key: r.get(2)?, value: r.get(3)? };
-                        Ok((list, detail))
+                        let system: Option<String> = r.get(1)?;
+                        let detail = Detail {
+                            database: r.get(0)?,
+                            list: r.get(2)?,
+                            id: id.clone(),
+                            key: r.get(3)?,
+                            value: r.get(4)?,
+                        };
+                        Ok((system, detail))
                     })
                     .and_then(Iterator::collect::<rusqlite::Result<Vec<_>>>)
                     .map_err(unreadable)?;
-                found.extend(rows.into_iter().filter_map(|(list, detail)| {
+                found.extend(rows.into_iter().filter_map(|(of, detail)| {
                     // Arcade sets have one name in MAME, FinalBurn Neo and the support files.
-                    let fits = match list {
-                        Some(list) => list == system || is_arcade && has_sets(&list),
+                    let fits = match of {
+                        Some(of) => of == system || is_arcade && has_sets(&of),
                         None => is_arcade,
                     };
                     fits.then_some(detail)
