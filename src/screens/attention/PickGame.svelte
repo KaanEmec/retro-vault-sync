@@ -1,6 +1,7 @@
 <script lang="ts">
   import { api } from '../../lib/api'
   import { app, everyGame } from '../../lib/app.svelte'
+  import { versionOf } from '../../lib/format'
   import { text } from '../../lib/text'
   import type { GameRow } from '../../lib/types'
   import Row from '../../parts/Row.svelte'
@@ -40,7 +41,7 @@
     <Row
       icon="cart"
       title={game.title}
-      text={app.systemName(game.system)}
+      text={[versionOf(game), app.systemName(game.system)].filter(Boolean).join(' · ')}
       chosen={chosen === game.id}
       onclick={() => (chosen = game.id)}
     />

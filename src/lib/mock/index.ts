@@ -190,6 +190,8 @@ function databaseApi(world: World) {
             version: world.projectVersion,
             licence: 'Each source’s own terms',
             credit: 'Built by this project from invented lists of public domain.',
+            fields: [],
+            readAgain: false,
             newer: null,
             size: world.newerOnSite.includes('project') ? '48 MB' : null,
             unreachable: false,
@@ -254,7 +256,10 @@ function databaseApi(world: World) {
           world.checked[one.id] = world.newerOnSite.includes(one.id)
         }
       }
-      return databases().map((one) => ({ ...one, unreachable: one.kind !== 'file' && away(one.id) }))
+      return databases().map((one) => ({
+        ...one,
+        unreachable: one.kind !== 'file' && away(one.id),
+      }))
     },
     databasesWaiting: async () => [...world.waitingVaults],
     async stopWaitingFor(id: string) {
@@ -301,7 +306,11 @@ function databaseApi(world: World) {
       const old = world.addedDatabases.find((one) => one.id === replaces)
       if (replaces && !old) fail('invalid', `${replaces} is no added database file`)
       if (old) {
-        Object.assign(old, { version: '30 Dec 2026', name: readFrom?.name ?? read.name })
+        Object.assign(old, {
+          version: '30 Dec 2026',
+          name: readFrom?.name ?? read.name,
+          readAgain: false,
+        })
         world.newerOnSite = world.newerOnSite.filter((id) => id !== old.id)
         if (old.kind !== 'file') world.checked[old.id] = false
         afterUpdate()
@@ -318,6 +327,8 @@ function databaseApi(world: World) {
           version: '29 Dec 2026',
           licence: readFrom?.licence ?? null,
           credit: readFrom?.credit ?? `Added by you from ${read.name}`,
+          fields: ['genre', 'players'],
+          readAgain: false,
           newer: null,
           size: readFrom?.size ?? null,
           unreachable: false,
@@ -326,7 +337,9 @@ function databaseApi(world: World) {
       }
       read = null
       world.changed()
+      return replaces ?? world.addedDatabases.at(-1)!.id
     },
+    databaseKnown: async (): Promise<T.DatabaseKnown> => world.databaseKnown,
     forgetDatabaseFile: async () => {
       read = null
     },

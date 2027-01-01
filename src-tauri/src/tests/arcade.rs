@@ -1,8 +1,15 @@
 use super::copying::everything;
 use super::*;
 use crate::arcade::choose_arcade_list;
+use crate::database::{
+    DatabaseKnown, add_database_file, database_known, databases, fill_details, read_database_file,
+    undo_fill,
+};
 use crate::details::game_details;
 use crate::export::{ExportRequest, plan_export};
+use crate::library::ArcadeSet;
+use formats::model::Field;
+use std::collections::BTreeMap;
 use std::fs;
 
 const FILE: &[u8] = b"invented arcade program";
@@ -63,4 +70,92 @@ fn an_export_goes_on_without_a_list_that_is_gone() {
     assert_eq!((shown.path, shown.readable, without.games), (Some(list), false, 2));
     request.scope.systems = vec!["gba".into()];
     assert!(plan(&request).arcade_list.is_none(), "nobody asks without an arcade game");
+}
+
+/// Two arcade games and one that no list knows, already in the vault when a list comes.
+#[test]
+fn a_list_added_as_a_database_knows_the_arcade_games_that_are_there() {
+    let desk = Desk::new();
+    let other = fixtures::zip(&[("prog.bin", b"another dump"), ("more.bin", b"more")]);
+    tree(
+        &desk.path("source"),
+        &[
+            ("ROMs/fbneo/orbitk.zip", &fixtures::zip(&[("prog.bin", FILE)])),
+            ("ROMs/fbneo/orbitkj.zip", &other),
+            ("ROMs/fbneo/mystery.zip", &other),
+        ],
+    );
+    fixtures::write(&desk.path("source"), "ES-DE/gamelists/", b"");
+    desk.import("source", Some("vault"));
+    let settled = || desk.wait(|| !desk.app.hashing.is_running());
+    settled();
+    let set = |title: &str| {
+        let games = crate::library::list_games(&desk.app, every_game(), 0, 9).unwrap().rows;
+        let game = games.into_iter().find(|game| game.title == title).unwrap();
+        let details = game_details(&desk.app, game.id).unwrap();
+        assert_eq!(details.arcade_set, game.arcade_set);
+        (game.arcade_set, details)
+    };
+    assert_eq!(set("orbitk").0, None, "no list was asked");
+
+    let rom = format!(
+        r#"<rom name="prog.bin" size="{}" crc="{:08x}"/>"#,
+        FILE.len(),
+        crc32fast::hash(FILE)
+    );
+    let list = format!(
+        r#"<datafile><header><name>FinalBurn Neo - Arcade Games</name><version>1</version></header>
+        <game name="orbitk"><description>Orbit Kite (World)</description><year>1991</year>{rom}
+        </game><game name="orbitkj" cloneof="orbitk"><description>Orbit Kite (Japan)</description>
+        <year>1992</year>{rom}<rom name="japan.bin" size="1" crc="00000001"/></game></datafile>"#
+    );
+    fs::write(desk.path("fbneo.dat"), list).unwrap();
+    read_database_file(&desk.app, desk.path("fbneo.dat")).unwrap();
+    let id = add_database_file(&desk.app, BTreeMap::new(), None).unwrap();
+    settled();
+    let (known, orbit) = set("orbitk");
+    assert_eq!((known, orbit.recognised.unwrap().lacks), (Some(ArcadeSet::Content), None));
+    let (known, japan) = set("orbitkj");
+    assert_eq!(known, Some(ArcadeSet::Name));
+    let japan = japan.recognised.unwrap();
+    assert_eq!((japan.by.as_str(), japan.verified), ("name", false));
+    let lacks = japan.lacks.as_ref().unwrap();
+    assert_eq!(
+        (&lacks.missing[..], &lacks.other[..]),
+        (&["japan.bin".into()][..], &["prog.bin".into()][..])
+    );
+    super::shapes::check("Recognised", &japan);
+    super::shapes::check("Lacks", lacks);
+    let (known, mystery) = set("mystery");
+    assert_eq!((known, mystery.recognised), (Some(ArcadeSet::None), None));
+
+    // Settings says what the database knows. Only the person's press fills anything.
+    let all = databases(&desk.app).unwrap();
+    super::shapes::check("Database", &all[0]);
+    assert_eq!((&all[0].fields[..], all[0].read_again), (&[Field::ReleaseDate][..], false));
+    let known = database_known(&desk.app, id).unwrap();
+    super::shapes::check("DatabaseKnown", &known);
+    assert_eq!(known, DatabaseKnown { games: 2, by_name: 1, details: 2, unfilled: 2 });
+    let filled = || {
+        let details = set("orbitkj").1;
+        details.fields.iter().any(|f| f.field == Field::ReleaseDate && f.value.is_some())
+    };
+    assert!(!filled());
+    let change = fill_details(&desk.app).unwrap().change.unwrap();
+    assert!(filled());
+    undo_fill(&desk.app, change).unwrap();
+    assert!(!filled());
+}
+
+#[test]
+fn a_chosen_list_is_compared_with_the_arcade_games_that_are_there() {
+    let desk = Desk::new();
+    let list = arcade(&desk);
+    desk.import("source", Some("vault"));
+    choose_arcade_list(&desk.app, Some(list)).unwrap();
+    desk.wait(|| !desk.app.hashing.is_running());
+    let games = crate::library::list_games(&desk.app, every_game(), 0, 9).unwrap().rows;
+    let orbit = games.iter().find(|game| game.system == "arcade").unwrap();
+    assert_eq!((orbit.title.as_str(), orbit.arcade_set), ("orbitk", Some(ArcadeSet::Content)));
+    assert!(games.iter().filter(|game| game.system == "gba").all(|game| game.arcade_set.is_none()));
 }

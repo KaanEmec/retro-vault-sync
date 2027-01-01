@@ -2,6 +2,7 @@
   import { tick, untrack } from 'svelte'
   import { api } from '../../lib/api'
   import { app } from '../../lib/app.svelte'
+  import { titleWithVersion, versionOf } from '../../lib/format'
   import { text } from '../../lib/text'
   import type { GameList, GameRow } from '../../lib/types'
   import Button from '../../parts/Button.svelte'
@@ -90,7 +91,7 @@
     games.splice(to, 0, game!)
     rows = games
     save(() => api.moveInGameList(list.id, game!.id, to))
-    said = t.moved(game!.title, to + 1, total)
+    said = t.moved(titleWithVersion(game!), to + 1, total)
     await tick()
     const row = document.querySelector<HTMLElement>(`[data-game="${game!.id}"]`)
     const button = row?.querySelector<HTMLElement>(`[data-control="${control}"]`)
@@ -103,7 +104,7 @@
     rows = rows.filter((other) => other !== game)
     total--
     save(() => api.removeFromGameList(list.id, [game.id]))
-    said = t.removed(game.title)
+    said = t.removed(titleWithVersion(game))
   }
 
   function onkeydown(event: KeyboardEvent, at: number) {
@@ -166,13 +167,16 @@
         >
           <small class="at">{at + 1}</small>
           <SystemMark system={game.system} name={app.systemName(game.system)} />
-          <b>{game.title}</b>
+          <span class="title">
+            <b>{game.title}</b>
+            {#if versionOf(game)}<small>{versionOf(game)}</small>{/if}
+          </span>
           {#if byHand}
             <span class="tools">
               <Button
                 kind="icon"
                 icon="up"
-                label={t.up(game.title)}
+                label={t.up(titleWithVersion(game))}
                 aria-disabled={at === 0}
                 data-control="up"
                 onclick={() => move(at, at - 1, 'up')}
@@ -180,7 +184,7 @@
               <Button
                 kind="icon"
                 icon="down"
-                label={t.down(game.title)}
+                label={t.down(titleWithVersion(game))}
                 aria-disabled={at === total - 1}
                 data-control="down"
                 onclick={() => move(at, at + 1, 'down')}
@@ -188,7 +192,7 @@
               <Button
                 kind="icon"
                 icon="close"
-                label={t.remove(game.title)}
+                label={t.remove(titleWithVersion(game))}
                 onclick={() => remove(at)}
               />
             </span>
@@ -233,10 +237,13 @@
     padding: 6px 4px;
     border-bottom: 1px solid var(--line);
   }
-  li > b {
+  .title {
     flex: 1;
     min-width: 0;
     overflow-wrap: anywhere;
+  }
+  .title small {
+    display: block;
   }
   .at {
     min-width: 2ch;

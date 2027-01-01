@@ -221,10 +221,7 @@ pub fn differences(
         let (mut details, _) = details(game, source_id);
         // What the app wrote to its own card is no difference, as in the import itself.
         if let Some(own) = &own {
-            let is_echo = |field, value: &str| {
-                game.entries.iter().any(|entry| own.is_echo(entry, release, field, value))
-            };
-            details.values.retain(|field, value| !is_echo(*field, value));
+            own.take_echoes(&game.entries, release, &mut details.values);
         }
         if is_match && !is_same_file(candidates, index, release.id) {
             details.values.retain(|field, _| takes_from_another_edition(*field));

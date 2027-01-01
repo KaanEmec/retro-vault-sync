@@ -66,6 +66,9 @@ pub enum Notice {
     /// Games whose files get other names than another app at the destination gives them, so they
     /// are there twice.
     NotShared { games: usize, app: String },
+    /// Games that share a title with another one of their console in this export, so the lists say
+    /// their version behind it. The titles in the vault stay.
+    LongerTitles { games: usize },
     /// An app that is no longer at the destination left files there. Its settings and the lists
     /// that keep the person's edits stay, and so do its files in folders apart from the plan's.
     AppGone { app: String, kept: usize },
@@ -166,6 +169,13 @@ impl Notice {
                  lists yet, so the files stay.",
                 if *games == 1 { "1 game has".into() } else { format!("{games} games have") },
                 if *games == 1 { "it" } else { "them" }
+            ),
+            Notice::LongerTitles { games: 1 } => "1 game shares its title with another one, so \
+                 its version stands behind the title there. The title in your vault stays."
+                .into(),
+            Notice::LongerTitles { games } => format!(
+                "{games} games share their titles with others, so their versions stand behind \
+                 the titles there. The titles in your vault stay."
             ),
             Notice::AppGone { app, kept } => format!(
                 "{app} is no longer at the destination. {}Its files in folders apart from this \

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { api } from '../../lib/api'
   import { app, everyGame } from '../../lib/app.svelte'
+  import { versionOf } from '../../lib/format'
   import { text } from '../../lib/text'
   import type { GameList, GamePage } from '../../lib/types'
   import Button from '../../parts/Button.svelte'
@@ -50,6 +51,7 @@
         <li class="between">
           <Tick
             label={game.title}
+            note={versionOf(game)}
             checked={there || ticked.includes(game.id)}
             disabled={there}
             ontick={(on) => tick(game.id, on)}

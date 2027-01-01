@@ -21,7 +21,7 @@
     path?: string
     source?: DatabaseSource | null
     replaces?: Database | null
-    onadded?: () => void
+    onadded?: (id: string) => void
     onclose: () => void
   } = $props()
 
@@ -100,9 +100,9 @@
       const answers = Object.fromEntries(
         consoles.map((one) => [one.name, chosen[one.name] || null]),
       )
-      await api.addDatabaseFile(answers, replaces?.id ?? null)
+      const id = await api.addDatabaseFile(answers, replaces?.id ?? null)
       // Before `onclose`, which forgets what was added.
-      onadded?.()
+      onadded?.(id)
       onclose()
     } catch (error) {
       app.fail(error)

@@ -40,6 +40,8 @@ mod transfer;
 #[cfg(test)]
 mod two_drives;
 pub mod update;
+#[cfg(test)]
+mod versions;
 pub mod warnings;
 pub mod write;
 

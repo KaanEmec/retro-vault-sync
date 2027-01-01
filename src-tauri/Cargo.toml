@@ -4,6 +4,7 @@ description = "The desktop window: thin commands and events between window and e
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+publish.workspace = true
 
 [build-dependencies]
 tauri-build.workspace = true

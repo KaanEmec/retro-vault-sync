@@ -203,6 +203,7 @@ fn what_is_seldom_sent_has_the_shapes_of_the_border() {
             by: by(),
             verified: true,
             differs: Vec::new(),
+            lacks: None,
         },
     );
     let artwork = PlannedArtwork {

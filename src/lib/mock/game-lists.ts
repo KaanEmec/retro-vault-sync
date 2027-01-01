@@ -128,7 +128,7 @@ export function gameListsApi(world: World): GameListsApi {
       return {
         total: games.length,
         bytes: games.reduce((sum, game) => sum + game.bytes, 0),
-        rows: games.slice(offset, offset + limit).map(row),
+        rows: games.slice(offset, offset + limit).map((game) => row(world, game)),
       }
     },
     listOffers: async () =>

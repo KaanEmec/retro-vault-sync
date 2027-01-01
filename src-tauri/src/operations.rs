@@ -270,7 +270,7 @@ impl Copy {
             let (time, done) = (started.elapsed(), live.reached.done);
             let left = live.reached.total.saturating_sub(done) as f64;
             (time > ESTIMATE_AFTER && done > 0)
-                .then(|| (left * time.as_secs_f64() / done as f64) as u64)
+                .then_some((left * time.as_secs_f64() / done as f64) as u64)
         });
         operation
     }

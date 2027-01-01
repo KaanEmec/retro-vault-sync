@@ -143,7 +143,12 @@
         <div>
           <h3>{game.title}</h3>
           <small>
-            {[app.systemName(game.system), game.region, game.bytes && bytes(game.bytes)]
+            {[
+              app.systemName(game.system),
+              game.region,
+              game.fields.find(({ field }) => field === 'revision')?.value,
+              game.bytes && bytes(game.bytes),
+            ]
               .filter(Boolean)
               .join(' · ')}
           </small>
@@ -159,7 +164,7 @@
         </div>
       </div>
       <div class="between status">
-        <Status status={game.status} missingDisc={game.missingDisc} />
+        <Status status={game.status} missingDisc={game.missingDisc} set={game.arcadeSet} />
         {@render issue(game)}
       </div>
       <div class="tags" bind:this={tags}>
@@ -305,6 +310,7 @@
     font-size: 20px;
   }
   .favorite {
+    flex: none;
     margin-left: auto;
   }
   .favorite :global(button) {

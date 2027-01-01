@@ -2,6 +2,8 @@
 
 use super::{CHUNK, Catalog, id_list, named};
 use crate::{Error, Result};
+use formats::arcade::Entry;
+use formats::paths::file_name;
 use rusqlite::Row;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
@@ -62,6 +64,19 @@ pub struct FileHash {
     pub value: String,
     /// Bytes the digest covers.
     pub size: Option<u64>,
+}
+
+/// The files in an archive, as the lists of arcade sets compare them.
+pub(crate) fn members(hashes: &[FileHash]) -> Vec<Entry> {
+    let member = |hash: &FileHash| {
+        let path = hash.scope.strip_prefix("member:").filter(|_| hash.algo == "crc32")?;
+        Some(Entry {
+            name: file_name(path).into(),
+            size: hash.size.unwrap_or_default(),
+            crc32: u32::from_str_radix(&hash.value, 16).ok()?,
+        })
+    };
+    hashes.iter().filter_map(member).collect()
 }
 
 /// Something wrong with one file, however many games it touches.

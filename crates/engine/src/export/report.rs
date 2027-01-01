@@ -172,7 +172,7 @@ fn noun(field: Field) -> [&'static str; 2] {
         Field::AgeRating => ["age rating", "age ratings"],
         Field::Region => ["region", "regions"],
         Field::Language => ["language", "languages"],
-        Field::Revision => ["revision", "revisions"],
+        Field::Revision => ["version", "versions"],
         Field::Favorite => ["favorite", "favorites"],
         Field::Hidden => ["hidden mark", "hidden marks"],
         Field::Completed => ["completed mark", "completed marks"],

@@ -17,7 +17,8 @@ use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Filter {
-    /// Beginnings of words in titles, file names, genres, tags, system ids and system names.
+    /// Beginnings of words in titles, versions, file names, genres, tags, system ids and system
+    /// names.
     pub text: String,
     pub system: Option<String>,
     pub region: Option<String>,
@@ -49,6 +50,10 @@ pub struct Row {
     pub id: i64,
     pub system: String,
     pub title: String,
+    pub version: Option<String>,
+    /// Where another game of the console has the same title and the same version, or neither has
+    /// one. Upper and lower case count as the same.
+    pub file_name: Option<String>,
     pub region: String,
     pub genre: String,
     pub favorite: bool,
@@ -149,6 +154,7 @@ impl Catalog {
                 row,
             )?;
             self.add_tags(&mut rows)?;
+            self.add_versions(&mut rows)?;
             Ok(Page { rows, total, bytes, systems })
         })
     }
@@ -265,6 +271,49 @@ impl Catalog {
         Ok(())
     }
 
+    fn add_versions(&self, rows: &mut [Row]) -> Result<()> {
+        let ids: Vec<i64> = rows.iter().map(|r| r.id).collect();
+        let alike: Vec<(i64, String, String)> = self.rows(
+            "SELECT release_id, system, title FROM listing
+             WHERE (system, title COLLATE NOCASE) IN (
+               SELECT system, title FROM listing
+               WHERE release_id IN (SELECT value FROM json_each(?1)))",
+            [id_list(&ids)],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )?;
+        let all: Vec<i64> = alike.iter().map(|(id, ..)| *id).collect();
+        let versions: HashMap<i64, String> = self
+            .rows(
+                "SELECT release_id, ifnull(edited, imported) FROM release_fields
+                 WHERE release_id IN (SELECT value FROM json_each(?1)) AND field = ?2
+                   AND NOT cleared AND ifnull(edited, imported) <> ''",
+                [&id_list(&all), Field::Revision.as_str()],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )?
+            .into_iter()
+            .collect();
+        let mut same: HashMap<_, Vec<i64>> = HashMap::new();
+        for (id, system, title) in alike {
+            let version = versions.get(&id).map(|version| version.to_ascii_lowercase());
+            same.entry((system, title.to_ascii_lowercase(), version)).or_default().push(id);
+        }
+        let same: Vec<i64> = same.into_values().filter(|ids| ids.len() > 1).flatten().collect();
+        let mut names: HashMap<i64, String> = self
+            .rows(
+                "SELECT release_id, name FROM release_files
+                 WHERE release_id IN (SELECT value FROM json_each(?1)) AND is_entry",
+                [id_list(&same)],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )?
+            .into_iter()
+            .collect();
+        for row in rows {
+            row.version = versions.get(&row.id).cloned();
+            row.file_name = names.remove(&row.id);
+        }
+        Ok(())
+    }
+
     /// Builds the list and the search index again from the rest of the catalog.
     pub fn rebuild_search(&self) -> Result<()> {
         self.batch(|| {
@@ -275,6 +324,23 @@ impl Catalog {
             self.db.execute_batch(include_str!("search.sql"))?;
             self.touch_listing(&self.all_releases()?);
             Ok(())
+        })
+    }
+
+    /// Up to 1.5 the search index had no versions. Adds those that the vault has, once.
+    pub(crate) fn search_versions(&self) -> Result<()> {
+        const DONE: &str = "versions_searched";
+        if self.meta(DONE)?.is_some() {
+            return Ok(());
+        }
+        self.batch(|| {
+            let with_version: Vec<i64> = self.rows(
+                "SELECT release_id FROM release_fields WHERE field = ?1",
+                [Field::Revision.as_str()],
+                |r| r.get(0),
+            )?;
+            self.touch_listing(&with_version);
+            self.set_meta(DONE, "true")
         })
     }
 
@@ -342,7 +408,8 @@ impl Catalog {
             (
                 release.id,
                 title,
-                format!("{}\n{}", sort_title.unwrap_or_default(), text(Field::AltTitles)),
+                [sort_title.unwrap_or_default(), text(Field::AltTitles), text(Field::Revision)]
+                    .join("\n"),
                 files.join("\n"),
                 text(Field::Genre),
                 release.tags.join("\n"),
@@ -360,6 +427,8 @@ fn row(r: &rusqlite::Row) -> rusqlite::Result<Row> {
         id: r.get("release_id")?,
         system: r.get("system")?,
         title: r.get("title")?,
+        version: None,
+        file_name: None,
         region: r.get("region")?,
         genre: r.get("genre")?,
         favorite: r.get("favorite")?,

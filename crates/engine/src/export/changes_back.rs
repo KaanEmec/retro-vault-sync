@@ -7,8 +7,10 @@
 //! since counts, so two updates in a row count it once, and a count that went down, after a reset
 //! or on a card from a backup, adds nothing. Where a list has no value, or no entry for a chosen
 //! game, the next export writes the vault's, so that counts as shown. A title is never taken by
-//! itself: one that changed there, and that the export didn't make, becomes a question. All of it
-//! is one change, which Undo takes back with its questions.
+//! itself: one that changed there, and that the export didn't make, becomes a question. The
+//! version that an export puts behind a title that several games share is the export's own work,
+//! whatever games the next one has (D-140). All of it is one change, which Undo takes back with
+//! its questions.
 //!
 //! Several apps at one destination are one destination. Each list keeps the device's own values,
 //! so a game comes back from the lists of one app only: the first, in the order that they are
@@ -31,6 +33,7 @@ use formats::minui::{Launcher, parse_map};
 use formats::model::{ExportGame, Field, Fields};
 use formats::paths::file_name;
 use formats::rules::{Target, Writer};
+use formats::versions::{plain, with_version};
 use formats::write::{Kept, kept, listed_as};
 use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
@@ -260,7 +263,9 @@ pub fn take(
     for batch in there.chunks(BATCH) {
         progress.check()?;
         let ids: Vec<i64> = batch.iter().map(|shown| shown.game.release).collect();
-        let values = vault.catalog.details(&ids, &BACK)?;
+        // The version decides which titles the export made.
+        let fields: Vec<Field> = BACK.into_iter().chain([Field::Revision]).collect();
+        let values = vault.catalog.details(&ids, &fields)?;
         let seen = vault.catalog.seen(destination, &ids)?;
         for shown in batch {
             let vault = |field| values.get(&(shown.game.release, field));
@@ -373,10 +378,15 @@ impl Changes {
             // What the export writes there next, which is no change when it comes back.
             let exported = game.listed.fields.get(&Field::Title).unwrap_or(&game.title);
             let title = there(Field::Title).filter(|title| !title.trim().is_empty());
+            let version = vault(Field::Revision);
             if let Some(title) = title
-                && !is_echo(target, game, vault(Field::Title), last, title)
+                && !is_echo(target, game, [vault(Field::Title), version], last, title)
             {
-                self.ask(release, Field::Title, title);
+                // The version that the export put there isn't part of the person's title.
+                let version = version.and_then(FieldValue::shown).unwrap_or_default();
+                let is_ours = plain(&game.title, version).is_none();
+                let without = plain(title, version).filter(|_| is_ours);
+                self.ask(release, Field::Title, without.unwrap_or(title));
             }
             seen.title = Some(title.unwrap_or(exported).to_string());
             seen.exported_title = Some(exported.clone());
@@ -422,12 +432,12 @@ fn number(value: Option<&str>) -> Option<i64> {
 }
 
 /// Whether the title there is no change: it is the one that was there last, or the export made
-/// it of the vault's title, now or as it was sent last. Without a note, the title from before
-/// an edit counts too.
+/// it of the vault's title, now or as it was sent last, with the game's version behind it or not.
+/// Without a note, the title from before an edit counts too.
 fn is_echo(
     target: &Target,
     game: &PlannedGame,
-    ours: Option<&FieldValue>,
+    [ours, version]: [Option<&FieldValue>; 2],
     last: Option<&Seen>,
     there: &str,
 ) -> bool {
@@ -437,19 +447,29 @@ fn is_echo(
         [ours.shown(), before]
     });
     let noted = last.into_iter().flat_map(|last| [&last.title, &last.exported_title]);
-    let mut titles = vault
+    let titles: Vec<&str> = vault
         .flatten()
         .chain(noted.flatten().map(String::as_str))
         .chain(listed)
-        .chain([game.title.as_str()]);
-    titles.any(|title| {
-        let made = || {
-            let fields = [(Field::Title, title.to_string())].into();
-            let game = ExportGame { fields, ..game.listed.clone() };
-            matches!(kept(target, &game, Field::Title), Kept::As(shown) if shown == there)
-        };
-        title == there || made()
-    })
+        .chain([game.title.as_str()])
+        .collect();
+    let made = |title: &str| {
+        let fields = [(Field::Title, title.to_string())].into();
+        let game = ExportGame { fields, ..game.listed.clone() };
+        matches!(kept(target, &game, Field::Title), Kept::As(shown) if shown == there)
+    };
+    // Which games the last export had, and so whether the version stood there, isn't known.
+    let with_or_without = |version: &str| {
+        let is_it = |title: &str| title == there || made(title);
+        let is_ours = plain(&game.title, version).is_none();
+        titles.iter().any(|title| {
+            is_it(&with_version(title, version))
+                || is_ours && plain(title, version).is_some_and(is_it)
+        })
+    };
+    titles.contains(&there)
+        || titles.iter().any(|title| made(title))
+        || version.into_iter().flat_map(FieldValue::now_and_before).any(with_or_without)
 }
 
 #[cfg(test)]

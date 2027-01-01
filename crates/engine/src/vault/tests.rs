@@ -1,6 +1,7 @@
 use super::*;
 use crate::catalog::edits::Edit;
 use crate::catalog::operations::{OperationKind, OperationState};
+use crate::catalog::search::{Filter, Sort};
 use crate::testing::{game, vault, voyage};
 use formats::model::Field;
 use rusqlite::Connection;
@@ -26,6 +27,26 @@ fn a_moved_vault_keeps_its_ids_and_finds_every_file() {
     for file in vault.catalog.files_after(0, 100).unwrap() {
         assert!(vault.resolve(&file.path).unwrap().is_file(), "{}", file.path);
     }
+}
+
+#[test]
+fn a_vault_from_before_versions_were_searched_finds_them_once_opened() {
+    let (dir, vault) = vault();
+    let id = vault.catalog.add_release(&game("nes", "Comet")).unwrap();
+    drop(vault);
+    // As 1.5 left it: the version is stored, and the search index doesn't have it.
+    let root = dir.path().join("vault");
+    let db = Connection::open(root.join(FILE_NAME)).unwrap();
+    db.execute_batch("DELETE FROM meta WHERE key = 'versions_searched'").unwrap();
+    db.execute(
+        "INSERT INTO release_fields (release_id, field, imported) VALUES (?1, 'revision', 'Rev 7')",
+        [id],
+    )
+    .unwrap();
+    drop(db);
+    let vault = Vault::open(&root).unwrap();
+    let filter = Filter { text: "comet rev".into(), ..Filter::default() };
+    assert_eq!(vault.catalog.list_ids(&filter, Sort::Title, false).unwrap(), [id]);
 }
 
 #[test]

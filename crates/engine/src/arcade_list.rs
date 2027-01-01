@@ -2,7 +2,7 @@
 
 use crate::catalog::Catalog;
 use crate::error::IoPath;
-use crate::{Error, Result};
+use crate::{Error, Result, hash};
 use formats::arcade::SetList;
 use std::fs::File;
 use std::io::BufReader;
@@ -37,6 +37,14 @@ pub fn read(path: &Path) -> Result<Arc<SetList>> {
     let list = Arc::new(list);
     *last = Some(Last { path: path.into(), size, modified, list: list.clone() });
     Ok(list)
+}
+
+/// Names the file of this vault's list and changes with it, without reading the list. `None`
+/// while there is none.
+pub(crate) fn id(catalog: &Catalog) -> Result<Option<String>> {
+    let Some(path) = catalog.arcade_list()? else { return Ok(None) };
+    let Ok(about) = std::fs::metadata(&path) else { return Ok(None) };
+    Ok(Some(hash::sha256_of(format!("{path:?} {} {:?}", about.len(), about.modified().ok()))))
 }
 
 /// The list of this vault. One that can't be read now counts as none.

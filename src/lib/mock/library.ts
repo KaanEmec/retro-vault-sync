@@ -90,12 +90,13 @@ export function libraryApi(world: World): LibraryApi {
         ...coreFields,
         'title',
         'region',
+        ...(game.original.revision ? ['revision'] : []),
         ...Object.keys(game.filledBy ?? {}),
         ...Object.keys(game.edits),
       ]),
     ]
     return {
-      ...row(game),
+      ...row(world, game),
       tags: tagList([game]).filter((tag) => tag.games),
       issue: issue(game),
       recognised: world.gameDatabase ? recognised(game) : null,
@@ -151,7 +152,7 @@ export function libraryApi(world: World): LibraryApi {
       return {
         total: games.length,
         bytes: total(games),
-        rows: games.slice(offset, offset + limit).map(row),
+        rows: games.slice(offset, offset + limit).map((game) => row(world, game)),
       }
     },
     gameIds: async (query) => matching(world, query).map((game) => game.id),
@@ -284,10 +285,22 @@ const ADDED = 1e9
 export const mediaId = (gameId: number, kind: T.MediaType) =>
   gameId * 10 + sourceMedia.indexOf(kind)
 
-export function row(game: MockGame): T.GameRow {
+/** Games by console, title and version, so that 100,000 games are compared only once. */
+let told: { games: MockGame[]; same: Map<string, number> } | null = null
+const nameOf = (game: MockGame) =>
+  `${game.system}/${titleOf(game)}/${shown(game, 'revision') ?? ''}`.toLowerCase()
+
+export function row(world: World, game: MockGame): T.GameRow {
+  if (told?.games !== world.games) {
+    const same = new Map<string, number>()
+    for (const game of world.games) same.set(nameOf(game), (same.get(nameOf(game)) ?? 0) + 1)
+    told = { games: world.games, same }
+  }
   return {
     id: game.id,
     title: titleOf(game),
+    version: shown(game, 'revision'),
+    fileName: told.same.get(nameOf(game))! > 1 ? `${game.base}.${game.extension}` : null,
     system: game.system,
     favorite: game.favorite,
     edited: Object.keys(game.edits).length > 0,
@@ -298,6 +311,7 @@ export function row(game: MockGame): T.GameRow {
     status: game.status,
     missingDisc: game.missingDisc,
     media: mediaKinds(game),
+    arcadeSet: game.arcadeSet ?? null,
   }
 }
 
@@ -323,7 +337,21 @@ function files(game: MockGame): T.GameFile[] {
 }
 
 function recognised(game: MockGame): T.Recognised | null {
-  if (game.status === 'unknown') return null
+  if (game.status === 'unknown' || game.arcadeSet === 'none') return null
+  if (game.arcadeSet) {
+    const verified = game.arcadeSet === 'content'
+    return {
+      database: 'arcade',
+      list: 'Invented Arcade',
+      version: 'Invented Arcade 1',
+      by: verified ? 'crc32' : 'name',
+      verified,
+      differs: [],
+      lacks: verified
+        ? null
+        : { missing: ['one.bin', 'two.bin'], other: ['sound.bin'], parent: 'orbitk' },
+    }
+  }
   const onDiscs = game.system === 'psx'
   const title = game.base.replace(/ \(.*/, '')
   return {
@@ -333,6 +361,7 @@ function recognised(game: MockGame): T.Recognised | null {
     by: onDiscs ? 'serial' : 'sha1',
     verified: !onDiscs && game.status === 'verified',
     differs: titleOf(game) === title ? [] : [{ field: 'title', value: title }],
+    lacks: null,
   }
 }
 
@@ -400,6 +429,7 @@ function search(world: World, query: T.GameQuery): MockGame[] {
 const searchText = (game: MockGame) =>
   [
     titleOf(game),
+    shown(game, 'revision'),
     game.base,
     shown(game, 'genre'),
     game.system,

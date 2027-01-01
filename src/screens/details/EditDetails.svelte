@@ -31,7 +31,7 @@
   const id = $props.id()
 
   const first: Field[] = ['title', ...coreFields]
-  const more: Field[] = ['sort_title', 'alt_titles', 'series', 'region', 'language']
+  const more: Field[] = ['sort_title', 'alt_titles', 'series', 'revision', 'region', 'language']
   /** Short values, two on a line. */
   const halves: Field[] = [
     'release_date',

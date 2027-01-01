@@ -35,6 +35,56 @@ test('a row is read with title, system and file status', async () => {
   )
 })
 
+test('games with one title differ by their version, and by their file name where that is the same', async () => {
+  const { user } = await openApp({
+    arrange: (world) => {
+      const [like, ...others] = world.games.filter((game) => game.system === 'snes')
+      const kites = [
+        ['kite', 'World, set 1'],
+        ['kiteb', 'bootleg of Orbit Kite'],
+        ['kitec', null],
+        ['kited', null],
+      ].map(([base, revision], at) => ({
+        ...like!,
+        id: 900 + at,
+        base: base!,
+        original: { title: 'Orbit Kite', genre: 'Puzzle', ...(revision && { revision }) },
+      }))
+      world.games = [...others, ...kites]
+    },
+  })
+  await user.type(search(), 'orbit kite')
+  await summary(/^4 games/)
+  const names = rows().map((row) => row.getAttribute('aria-label')!.split(', Super')[0])
+  expect(names).toEqual([
+    'Orbit Kite, World, set 1',
+    'Orbit Kite, bootleg of Orbit Kite',
+    'Orbit Kite, kitec.sfc',
+    'Orbit Kite, kited.sfc',
+  ])
+  // A long one is cut off, so the whole text stands in the tooltip.
+  const version = within(rows()[1]!).getByText('bootleg of Orbit Kite')
+  expect(version).toHaveAttribute('title', 'bootleg of Orbit Kite')
+  expect(version.nextElementSibling).toHaveTextContent('Puzzle')
+  await user.type(search(), ' bootleg')
+  await summary(/^1 game/)
+})
+
+test('an arcade game says whether its content, only its name or nothing is in a list', async () => {
+  await openApp({
+    arrange: (world) => {
+      const sets = ['content', 'name', 'none'] as const
+      world.games.slice(0, 3).forEach((game, i) => (game.arcadeSet = sets[i]))
+      world.games = world.games.slice(0, 3)
+      world.games.forEach((game) => Object.assign(game, { status: 'verified', missingDisc: null }))
+    },
+  })
+  await summary(/^3 games/)
+  const words = rows().map((row) => row.getAttribute('aria-label')!.split(', ')[2])
+  expect(words.sort()).toEqual(['In no list', 'Known by name', 'Verified'])
+  expect(screen.getByText('Known by name')).toBeVisible()
+})
+
 test('rows show marks and no pictures', async () => {
   await openApp()
   await summary(/^42 games/)

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { tick as rendered } from 'svelte'
   import { app } from '../../lib/app.svelte'
-  import { bytes } from '../../lib/format'
+  import { bytes, titleWithVersion, versionOf } from '../../lib/format'
   import { text } from '../../lib/text'
   import type { GameRow, MediaType, SortKey } from '../../lib/types'
   import Button from '../../parts/Button.svelte'
@@ -112,9 +112,9 @@
 
   const spoken = (row: GameRow) =>
     [
-      row.title,
+      titleWithVersion(row),
       app.systemName(row.system),
-      row.missingDisc ? text.status.discMissing : text.status[row.status],
+      text.status.of(row.status, row.missingDisc, row.arcadeSet),
       row.favorite && text.vault.favorite,
     ]
       .filter(Boolean)
@@ -197,7 +197,7 @@
             <Tick
               bare
               tabindex={-1}
-              label={text.vault.select(game.title)}
+              label={text.vault.select(titleWithVersion(game))}
               checked={app.selected.has(game.id)}
               ontick={(ticked, range) => list.tick(index, ticked, range)}
             />
@@ -221,8 +221,11 @@
                 <i title={text.vault.edited}><Icon name="edit" size={11} /></i>
               {/if}
             </span>
-            {#if (!single && game.genre) || game.tags.length}
+            {#if versionOf(game) || (!single && game.genre) || game.tags.length}
               <span class="under">
+                {#if versionOf(game)}
+                  <span class="version ellipsis" title={versionOf(game)}>{versionOf(game)}</span>
+                {/if}
                 {#if !single && game.genre}<span>{game.genre}</span>{/if}
                 {#if game.tags.length}
                   <span class="tags ellipsis" title={game.tags.join(' · ')}>
@@ -237,7 +240,7 @@
           <span role="gridcell" class="region ellipsis">{game.region ?? text.common.unknown}</span>
           <span role="gridcell" class="bytes">{game.bytes ? bytes(game.bytes) : '—'}</span>
           <span role="gridcell" class="mark">
-            <Status status={game.status} missingDisc={game.missingDisc} />
+            <Status status={game.status} missingDisc={game.missingDisc} set={game.arcadeSet} />
           </span>
           {#if wide}
             <span role="gridcell" class="marks">
@@ -372,7 +375,16 @@
   .focused .under {
     color: color-mix(in srgb, var(--muted) 60%, var(--text));
   }
-  .tags {
+  .under > span {
+    flex: none;
+  }
+  /* What tells two games apart keeps its room longer than the tags. */
+  .under > .version {
+    flex: 0 1 auto;
+  }
+  .under > .tags {
+    flex: 0 99999 auto;
+    min-width: 24px;
     display: flex;
     align-items: center;
     gap: 4px;

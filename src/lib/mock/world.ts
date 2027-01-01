@@ -102,6 +102,8 @@ export class World {
   } | null = null
   lastCheck: T.CheckResult | null = null
   gameDatabase = false
+  /** What each database knows of the vault. */
+  databaseKnown: T.DatabaseKnown = { games: 284, byName: 83, details: 57, unfilled: 30 }
   projectVersion = '2026.12'
   /** The databases that were added to the vault, by file or download. */
   addedDatabases: T.Database[] = []

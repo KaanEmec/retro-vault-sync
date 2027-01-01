@@ -34,6 +34,8 @@ const redump: Database = {
   version: '20 Dec 2026',
   licence: 'Public domain',
   credit: 'discs.example, whose site calls the data public domain.',
+  fields: [],
+  readAgain: false,
   newer: null,
   size: 'About 0.1 MB per console',
   unreachable: false,
@@ -518,6 +520,9 @@ test('a site that refuses apps opens in the browser and the person chooses the f
   await user.click(button('Choose the downloaded file'))
   expect(await screen.findByText('Cartridge Archive (2026-12-30).zip')).toBeVisible()
   expect(world.downloads).toEqual([])
+  // The app would offer the file to the next test too.
+  await user.click(within(dialog()).getByRole('button', { name: 'Cancel' }))
+  await noDialog()
 })
 
 test('empty details are filled in from the databases, and the run is undone as one', async () => {
@@ -544,6 +549,57 @@ test('empty details are filled in from the databases, and the run is undone as o
   await waitFor(() => expect(said()).toHaveTextContent('No database knows more about the games.'))
   await user.click(databases.getByRole('button', { name: 'Undo' }))
   await waitFor(() => expect(world.games).toBe(before))
+})
+
+test('after a database is added it says what it knows, and one press fills the details', async () => {
+  const { user, world } = await openSettings((world) => three(world))
+  const before = world.games
+  world.tick = 5
+  await user.click(await screen.findByRole('button', { name: 'Add a database' }))
+  await screen.findByRole('list', { name: 'Download' })
+  await user.click(button('Download Players list?'))
+  await user.click(within(dialog()).getByRole('button', { name: 'Download' }))
+  await waitFor(() => expect(within(dialog()).getByRole('button', { name: 'Add' })).toBeEnabled())
+  await user.click(within(dialog()).getByRole('button', { name: 'Add' }))
+  await noDialog()
+  const databases = await part()
+  expect(await within(databases).findByText(/knows 284 of your games$/)).toBeVisible()
+  expect(databases).toHaveTextContent(
+    '201 by their content and 83 by their file name only. ' +
+      'It can fill in 57 empty details of 30 games.',
+  )
+  expect(world.games, 'nothing is filled before the press').toBe(before)
+  await user.click(button('Fill in details'))
+  expect(await within(databases).findByText(/^Filled in \d+ details/)).toBeVisible()
+  expect(world.games).not.toBe(before)
+  expect(databases).not.toHaveTextContent('knows 284')
+  await user.click(within(databases).getByRole('button', { name: 'Undo' }))
+  expect(
+    await within(databases).findByText('The filled-in details were taken out again.'),
+  ).toBeVisible()
+  expect(world.games).toBe(before)
+})
+
+test('the list says what each database gives, and offers to read an arcade list again', async () => {
+  const { user, world } = await openSettings((world) => {
+    three(world)
+    world.addedDatabases = [
+      { ...redump, fields: ['release_date', 'players', 'developer', 'publisher'], readAgain: true },
+      { ...pack, games: 0, fields: ['genre'] },
+    ]
+  })
+  const [project, arcade, support] = await rows()
+  expect(project).toHaveTextContent('Gives names and checksums')
+  expect(arcade).toHaveTextContent('Gives names, checksums, years, players and makers')
+  expect(support).toHaveTextContent('Gives genres')
+  expect(await part()).toHaveTextContent('Read Disc Preservation List once more')
+  world.tick = 5
+  await user.click(button(/^Read Disc Preservation List again/))
+  await waitFor(() =>
+    expect(within(dialog()).getByRole('button', { name: 'Use this file' })).toBeEnabled(),
+  )
+  await user.click(within(dialog()).getByRole('button', { name: 'Use this file' }))
+  await waitFor(() => expect(world.addedDatabases[0]!.readAgain).toBe(false))
 })
 
 test('Undo of filled-in details takes back nothing newer', async () => {

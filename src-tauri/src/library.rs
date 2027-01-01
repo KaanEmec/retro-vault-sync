@@ -9,7 +9,9 @@ use engine::catalog::files::Status;
 use engine::catalog::search::{Filter, Row, Sort};
 use engine::import::Report;
 use engine::manage;
+use engine::reference::database_files;
 use engine::vault::Vault;
+use formats::arcade::has_sets;
 use formats::model::{Field, MediaType};
 use formats::systems;
 use serde::{Deserialize, Serialize};
@@ -127,6 +129,9 @@ pub struct GamePage {
 pub struct GameRow {
     pub id: i64,
     pub title: String,
+    pub version: Option<String>,
+    /// Only where the title and the version don't tell the game from another one.
+    pub file_name: Option<String>,
     pub system: String,
     pub favorite: bool,
     pub edited: bool,
@@ -137,6 +142,18 @@ pub struct GameRow {
     pub status: FileStatus,
     pub missing_disc: Option<u32>,
     pub media: Vec<MediaType>,
+    /// Which set an arcade game is, by a list. `None` for other games, and while it wasn't
+    /// looked up in any.
+    pub arcade_set: Option<ArcadeSet>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ArcadeSet {
+    Content,
+    Name,
+    /// No list knows it.
+    None,
 }
 
 #[derive(Debug, Serialize)]
@@ -170,6 +187,7 @@ fn by_name(name: &str) -> String {
 
 pub fn library_summary(app: &App) -> Result<LibrarySummary> {
     app.read(|vault| {
+        let databases = database_files::in_order(vault, &database::path(app))?;
         let catalog = &vault.catalog;
         let totals = catalog.totals()?;
         let mut systems: Vec<SystemCount> = totals
@@ -187,7 +205,7 @@ pub fn library_summary(app: &App) -> Result<LibrarySummary> {
             tags: tags(catalog.tags()?),
             game_lists: catalog.game_lists()?.into_iter().map(GameList::from).collect(),
             regions: catalog.regions()?,
-            game_database: database::is_installed(app),
+            game_database: !databases.is_empty(),
             last_change: last_change(vault)?.map(|(change, _)| change),
         })
     })
@@ -274,10 +292,15 @@ pub fn page(
         .iter()
         .map(|release| (release.id, release.missing_disc()))
         .collect();
+    let arcade = page.rows.iter().filter(|r| has_sets(&r.system)).map(|r| r.id).collect();
+    let arcade = arcade_sets(vault, arcade)?;
     let row = |row: Row| GameRow {
+        arcade_set: arcade.get(&row.id).copied(),
         missing_disc: discs.remove(&row.id).flatten(),
         id: row.id,
         title: row.title,
+        version: row.version,
+        file_name: row.file_name,
         system: row.system,
         favorite: row.favorite,
         edited: row.edited,
@@ -293,6 +316,17 @@ pub fn page(
         bytes: page.bytes,
         rows: page.rows.into_iter().map(row).collect(),
     })
+}
+
+/// How each of these arcade games is known. One that wasn't looked up yet is left out.
+pub fn arcade_sets(vault: &Vault, games: Vec<i64>) -> Result<HashMap<i64, ArcadeSet>> {
+    let looked_up = vault.catalog.looked_up(&games)?;
+    let mut sets: HashMap<i64, ArcadeSet> =
+        looked_up.into_iter().map(|id| (id, ArcadeSet::None)).collect();
+    for (id, found) in vault.catalog.matches(&games)? {
+        sets.insert(id, if found.verified { ArcadeSet::Content } else { ArcadeSet::Name });
+    }
+    Ok(sets)
 }
 
 pub fn game_ids(app: &App, query: GameQuery) -> Result<Vec<i64>> {

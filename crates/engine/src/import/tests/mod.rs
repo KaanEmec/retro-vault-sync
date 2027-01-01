@@ -1,6 +1,7 @@
 //! Whole imports of invented libraries, from detection to the vault.
 
 mod arcade_import;
+mod arcade_sets;
 mod import_again;
 mod import_choice;
 mod import_copy;
