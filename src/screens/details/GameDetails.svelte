@@ -143,7 +143,12 @@
         <div>
           <h3>{game.title}</h3>
           <small>
-            {[app.systemName(game.system), game.region, game.bytes && bytes(game.bytes)]
+            {[
+              app.systemName(game.system),
+              game.region,
+              game.fields.find(({ field }) => field === 'revision')?.value,
+              game.bytes && bytes(game.bytes),
+            ]
               .filter(Boolean)
               .join(' · ')}
           </small>
@@ -305,6 +310,7 @@
     font-size: 20px;
   }
   .favorite {
+    flex: none;
     margin-left: auto;
   }
   .favorite :global(button) {

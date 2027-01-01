@@ -317,6 +317,10 @@ export interface GamePage {
 export interface GameRow {
   id: number
   title: string
+  /** Such as `World, set 1` or `Rev 1`. */
+  version: string | null
+  /** Only where another game of the console has the same title and version, or both have none. */
+  fileName: string | null
   system: string
   favorite: boolean
   /** The person changed at least one detail. */

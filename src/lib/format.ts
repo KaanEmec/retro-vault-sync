@@ -26,5 +26,12 @@ const days = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium' })
 /** `30 Dec 2026` in the person's time zone. */
 export const date = (utc: string) => days.format(new Date(utc))
 
+type Told = { title: string; version: string | null; fileName: string | null }
+/** What tells a game from others with its title: `World, set 1`, `ffight.zip`, or both. */
+export const versionOf = (game: Told) => [game.version, game.fileName].filter(Boolean).join(' · ')
+/** The same behind the title, for a screen reader and a tooltip. */
+export const titleWithVersion = (game: Told) =>
+  [game.title, game.version, game.fileName].filter(Boolean).join(', ')
+
 /** The last folder of a path, which Windows writes with `\`. A drive such as `E:\` is `E:`. */
 export const folderName = (path: string) => path.split(/[\\/]/).filter(Boolean).at(-1) ?? path

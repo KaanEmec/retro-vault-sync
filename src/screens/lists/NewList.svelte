@@ -1,6 +1,7 @@
 <script lang="ts">
   import { api } from '../../lib/api'
   import { app, everyGame } from '../../lib/app.svelte'
+  import { versionOf } from '../../lib/format'
   import { errorText, text } from '../../lib/text'
   import type { GamePage, GameQuery } from '../../lib/types'
   import Button from '../../parts/Button.svelte'
@@ -104,7 +105,9 @@
         <p aria-live="polite"><b>{t.matches(matches.total)}</b></p>
         <ol>
           {#each matches.rows as game (game.id)}
-            <li>{game.title}</li>
+            <li>
+              {game.title}{#if versionOf(game)}{' '}<small>{versionOf(game)}</small>{/if}
+            </li>
           {/each}
         </ol>
         {#if matches.total > matches.rows.length}

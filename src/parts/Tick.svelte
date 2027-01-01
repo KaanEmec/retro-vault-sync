@@ -2,6 +2,8 @@
   interface Props {
     /** Read aloud, and shown beside the box unless `bare`. */
     label: string
+    /** Grey text behind the label. */
+    note?: string
     checked: boolean
     /** Some, but not all, of a group. */
     partly?: boolean
@@ -11,7 +13,16 @@
     /** `range` is true while Shift is held. */
     ontick: (checked: boolean, range: boolean) => void
   }
-  let { label, checked, partly = false, bare = false, disabled, tabindex, ontick }: Props = $props()
+  let {
+    label,
+    note,
+    checked,
+    partly = false,
+    bare = false,
+    disabled,
+    tabindex,
+    ontick,
+  }: Props = $props()
 </script>
 
 {#snippet box()}
@@ -35,7 +46,11 @@
 {#if bare}
   {@render box()}
 {:else}
-  <label>{@render box()}<span>{label}</span></label>
+  <label>
+    {@render box()}<span>
+      {label}{#if note}{' '}<small>{note}</small>{/if}
+    </span>
+  </label>
 {/if}
 
 <style>

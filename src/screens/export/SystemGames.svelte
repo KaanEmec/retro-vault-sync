@@ -1,7 +1,7 @@
 <script lang="ts">
   import { api } from '../../lib/api'
   import { app } from '../../lib/app.svelte'
-  import { bytes } from '../../lib/format'
+  import { bytes, titleWithVersion, versionOf } from '../../lib/format'
   import { text } from '../../lib/text'
   import type { GameRow } from '../../lib/types'
   import Tick from '../../parts/Tick.svelte'
@@ -49,9 +49,10 @@
       {const game = $derived(pages[Math.floor(index / PAGE)]?.[index % PAGE])}
       <div class="game" style:height="{ROW}px">
         {#if game}
-          <span class="title" title={game.title}>
+          <span class="title" title={titleWithVersion(game)}>
             <Tick
               label={game.title}
+              note={versionOf(game)}
               checked={task.isTicked(system, game.id)}
               ontick={(on) => task.tick(system, [game.id], on)}
             />

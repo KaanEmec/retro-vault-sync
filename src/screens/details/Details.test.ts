@@ -99,6 +99,15 @@ test('a new title is saved and the file keeps its name', async () => {
   expect(button('Edited by you', panel())).toBeVisible()
 })
 
+test('the version stands beside the region and can be edited', async () => {
+  const { user } = await edit('Blue Meridian')
+  await user.click(screen.getByText('More fields'))
+  await enter(user, 'Version', 'Rev 1')
+  await user.click(button('Save changes'))
+  await waitFor(() => expect(panel()).toHaveTextContent('PlayStation · USA · Rev 1 · 382 MB'))
+  expect(row('Blue Meridian')).toHaveAccessibleName(/^Blue Meridian, Rev 1, PlayStation,/)
+})
+
 test('closing the dialog returns to the same row and the same button', async () => {
   const { user } = await edit('Copper Ridge')
   await user.keyboard('{Escape}')

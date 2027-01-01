@@ -96,7 +96,7 @@ const fields: Record<Field, string> = {
   age_rating: 'Age rating',
   region: 'Region',
   language: 'Language',
-  revision: 'Revision',
+  revision: 'Version',
   favorite: 'Favourite',
   hidden: 'Hidden',
   completed: 'Completed',
@@ -202,7 +202,7 @@ export const text = {
   },
 
   vault: {
-    search: 'Find by title, genre, file or tag',
+    search: 'Find by title, version, genre, file or tag',
     filters: 'Filters',
     filtersOn: (filters: number) => `Filters · ${filters}`,
     summary: (games: number, size: number) => `${count(games, 'game')} · ${bytes(size)}`,

@@ -127,6 +127,9 @@ pub struct GamePage {
 pub struct GameRow {
     pub id: i64,
     pub title: String,
+    pub version: Option<String>,
+    /// Only where the title and the version don't tell the game from another one.
+    pub file_name: Option<String>,
     pub system: String,
     pub favorite: bool,
     pub edited: bool,
@@ -278,6 +281,8 @@ pub fn page(
         missing_disc: discs.remove(&row.id).flatten(),
         id: row.id,
         title: row.title,
+        version: row.version,
+        file_name: row.file_name,
         system: row.system,
         favorite: row.favorite,
         edited: row.edited,
