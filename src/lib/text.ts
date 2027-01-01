@@ -729,7 +729,7 @@ export const text = {
     showAll: 'Show everything',
     settleTitle: (items: number) => `The app can answer ${count(items, 'question')} for you`,
     settleText:
-      'The files carry the name of an arcade game in your vault, or a game shows them already. You can undo it.',
+      'The files carry the name of a game in your vault, or a game shows them already. You can undo it.',
     settle: (items: number) => `Answer ${number(items)}`,
     search: 'Search this list',
     nothingFits: 'Nothing fits this search.',
@@ -957,6 +957,9 @@ export const text = {
     onlyKinds: (...kinds: string[]) => `Only ${list(kinds)}`,
     videos: 'Videos',
     leftOut: 'Left out',
+    unmatched: 'Artwork of games that aren’t here',
+    unmatchedText: (files: number) =>
+      `${count(files, 'file')}. If they come along, they wait in Needs attention until their game arrives.`,
     familiar: (games: number) => `${count(games, 'game')} look familiar`,
     familiarText: 'Same name, but another file. They come in as games of their own.',
     checkThem: 'Check them',
@@ -1282,6 +1285,9 @@ export const text = {
     replacedKept: (things: number) =>
       `${count(things, 'picture or detail', 'pictures or details')} replaced. The old ones are kept.`,
     later: (questions: number) => `${count(questions, 'question')} wait in Needs attention`,
+    artworkLinked: (files: number) => `${count(files, 'artwork file')} found a game in your vault`,
+    artworkLeftOut: (files: number) =>
+      `${count(files, 'artwork file')} left out, because the game isn’t here`,
     undoLine: 'Changed your mind?',
     undoLineText: 'Possible until the next import.',
     undo: 'Undo this import',

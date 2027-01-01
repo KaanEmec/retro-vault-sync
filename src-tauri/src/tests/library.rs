@@ -327,7 +327,11 @@ fn a_picture_without_a_game_gets_the_picked_one_and_can_go_back() {
     fixtures::write(&pictures, "Unknown Thing.png", &png(30, 40, [1, 9, 1]));
     let request = ScanRequest { media_path: Some(pictures), ..request(&source) };
     let plan = scan_source(app, request).unwrap();
-    let choices = ImportChoices { new_vault_path: Some(desk.path("vault")), ..plan.choices };
+    let choices = ImportChoices {
+        new_vault_path: Some(desk.path("vault")),
+        keep_unmatched: true,
+        ..plan.choices
+    };
     desk.finished(start_import(app, plan.scan_id, choices).unwrap().id);
     let open = || {
         let groups = attention(app, false).unwrap().questions;

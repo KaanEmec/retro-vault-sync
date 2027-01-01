@@ -87,6 +87,14 @@ test('a finished import says what was added and leads to the games', async () =>
   expect(await screen.findByText(/^3 games/)).toBeVisible()
 })
 
+test('the report says how much artwork stayed behind and how much found its game', async () => {
+  await withReport({ state: 'done' }, { artworkLeftOut: 2152, artworkLinked: 1 })
+  expect(
+    await screen.findByText('2,152 artwork files left out, because the game isn’t here'),
+  ).toBeVisible()
+  expect(screen.getByText('1 artwork file found a game in your vault')).toBeVisible()
+})
+
 test('the message about saved games comes again at the end', async () => {
   await importing()
   const message = '2 saved games from OLD CARD are in the vault now. Nothing there changed.'

@@ -443,6 +443,25 @@ describe('what to import', () => {
     await waitFor(() => expect(dock()).toHaveTextContent('82.5 MB of 2 TB free'))
   })
 
+  test('artwork of missing games stays out unless one switch is turned on', async () => {
+    const { user, api } = await arrive('/Volumes/OLD CARD')
+    const artwork = screen.getByRole('switch', { name: 'Artwork of games that aren’t here' })
+    expect(artwork).not.toBeChecked()
+    expect(artwork.closest('label')).toHaveTextContent(/12 files\. .*3 MB/)
+    expect(dock()).toHaveTextContent('82.5 MB of 2 TB free')
+    await user.click(artwork)
+    await waitFor(() => expect(dock()).toHaveTextContent('85.5 MB of 2 TB free'))
+    const startImport = vi.spyOn(api, 'startImport')
+    await user.click(start())
+    await waitFor(() => expect(startImport).toHaveBeenCalledOnce())
+    expect(startImport.mock.calls[0]![1].keepUnmatched).toBe(true)
+  })
+
+  test('a collection whose artwork all has a game has no line for it', async () => {
+    await arrive('/Games/Shelf')
+    expect(screen.queryByRole('switch', { name: /^Artwork of games/ })).toBeNull()
+  })
+
   test('a collection without videos has no line for them', async () => {
     await arrive('/Games/Shelf')
     expect(screen.queryByRole('switch', { name: 'Videos' })).toBeNull()

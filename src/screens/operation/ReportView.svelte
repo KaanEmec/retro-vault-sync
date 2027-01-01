@@ -132,7 +132,7 @@
     {/if}
     <Info name={text.operation.identical} value={number(report.filesIdentical)} />
     {#if isImport}
-      {#each [[report.gamesUpdated, text.operation.gamesUpdated], [report.filledDetails, text.operation.filledIn], [report.replaced, text.operation.replacedKept], [report.later, text.operation.later]] as const as [amount, words], i (i)}
+      {#each [[report.gamesUpdated, text.operation.gamesUpdated], [report.filledDetails, text.operation.filledIn], [report.replaced, text.operation.replacedKept], [report.later, text.operation.later], [report.artworkLinked, text.operation.artworkLinked], [report.artworkLeftOut, text.operation.artworkLeftOut]] as const as [amount, words], i (i)}
         {#if amount}<p>{words(amount)}</p>{/if}
       {/each}
     {/if}

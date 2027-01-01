@@ -47,6 +47,10 @@ pub struct Report {
     pub filled_details: usize,
     pub replaced: usize,
     pub later: usize,
+    /// Artwork that found its game in the vault, and artwork whose game isn't there and that
+    /// stayed at the source.
+    pub artwork_linked: usize,
+    pub artwork_left_out: usize,
     /// `possible` until the next import starts, or `undone`.
     pub undo: Option<&'static str>,
 }
@@ -94,6 +98,8 @@ fn empty(operation: Operation, root: PathBuf) -> Report {
         filled_details: 0,
         replaced: 0,
         later: 0,
+        artwork_linked: 0,
+        artwork_left_out: 0,
         undo: None,
     }
 }
@@ -126,6 +132,8 @@ fn of_import(vault: &Vault, operation: Operation) -> Result<Report> {
         filled_details: done.filled_details,
         replaced: done.replaced,
         later: done.questions,
+        artwork_linked: done.artwork_linked,
+        artwork_left_out: done.artwork_left_out,
         undo,
         games_added: done.games_added,
         files_written: done.files_written,
@@ -208,6 +216,12 @@ fn counts(report: &Report) -> Vec<String> {
         format!("Renamed: {}", report.renamed.len()),
         format!("Failed: {}", report.failed.len()),
     ];
+    for (files, what) in [
+        (report.artwork_linked, "Artwork that found its game"),
+        (report.artwork_left_out, "Artwork without a game left there"),
+    ] {
+        lines.extend((files > 0).then(|| format!("{what}: {files}")));
+    }
     let saves = report.saves.as_ref();
     lines.extend(saves.map(|saves| format!("Saved games found: {}", saves.files)));
     lines.extend(saves.map(|saves| format!("Saved games in the vault: {}", saves.in_vault)));
