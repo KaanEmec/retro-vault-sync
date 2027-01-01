@@ -4,6 +4,7 @@ description = "Builds the optional game database from DAT files. The app does no
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+publish.workspace = true
 
 [dependencies]
 engine.workspace = true

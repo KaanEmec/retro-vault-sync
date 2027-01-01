@@ -6,6 +6,7 @@ resolver = "3"
 version = "1.5.1"
 edition = "2024"
 license = "GPL-3.0-only"
+publish = false
 
 [workspace.dependencies]
 formats = { path = "crates/formats" }
