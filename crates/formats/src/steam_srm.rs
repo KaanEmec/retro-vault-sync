@@ -14,6 +14,7 @@
 use crate::model::{ExportGame, Field};
 use crate::paths::file_stem;
 use crate::systems;
+use crate::versions::with_version;
 use serde_json::{Map, Value, json};
 use std::collections::{HashMap, HashSet};
 
@@ -73,10 +74,20 @@ pub fn title_of(game: &ExportGame) -> String {
     given.filter(|given| !given.is_empty()).unwrap_or_else(name)
 }
 
+/// The title without the version behind it where the game has one there, and otherwise with it.
+fn other_title(game: &ExportGame) -> Option<String> {
+    let with = || {
+        let version = game.fields.get(&Field::Revision)?;
+        Some(with_version(game.fields.get(&Field::Title)?, version))
+    };
+    game.plain_title.clone().or_else(with)
+}
+
 /// Gives every game a title of its own, because Steam ROM Manager keeps only the first game with
 /// a title. `listed` is the title that the list has for a game. It stays while no other game
-/// keeps it, because a new title makes a new shortcut in Steam. Other games that share a title
-/// get their console's mark, then a number. The order of `games` doesn't matter. Returns the
+/// keeps it, because a new title makes a new shortcut in Steam, and so a game that has or had its
+/// version behind its title keeps the one it got first. Other games that share a title get their
+/// console's mark, then a number. The order of `games` doesn't matter. Returns the
 /// games with other titles than their own, and those titles.
 pub fn unique_titles<'a>(
     games: &mut [&mut ExportGame],
@@ -89,24 +100,26 @@ pub fn unique_titles<'a>(
         key(games[a]).cmp(&key(games[b]))
     });
     let bases: Vec<String> = games.iter().map(|game| title_of(game)).collect();
-    let marked: Vec<String> = games
-        .iter()
-        .zip(&bases)
-        .map(|(game, base)| {
-            let mark =
-                systems::get(&game.system).map_or(game.folder.as_str(), |system| system.mark);
-            format!("{base} ({})", title(mark))
-        })
-        .collect();
+    let with_mark = |game: &ExportGame, base: &str| {
+        let mark = systems::get(&game.system).map_or(game.folder.as_str(), |system| system.mark);
+        format!("{base} ({})", title(mark))
+    };
+    let marked: Vec<String> =
+        games.iter().zip(&bases).map(|(game, base)| with_mark(game, base)).collect();
     let mut titles: Vec<Option<String>> = vec![None; games.len()];
     // Names count without their case on Windows.
     let mut kept = HashSet::new();
     for &index in &order {
         let Some(old) = listed(games[index]) else { continue };
-        let numbered = old
-            .strip_prefix(&format!("{} (", marked[index]))
-            .and_then(|rest| rest.strip_suffix(')').filter(|number| number.parse::<u32>().is_ok()));
-        let is_its_own = old == bases[index] || old == marked[index] || numbered.is_some();
+        let is_made_of = |base: &str| {
+            let marked = with_mark(games[index], base);
+            let numbered = old.strip_prefix(&format!("{marked} (")).and_then(|rest| {
+                rest.strip_suffix(')').filter(|number| number.parse::<u32>().is_ok())
+            });
+            old == base || old == marked || numbered.is_some()
+        };
+        let is_its_own = is_made_of(&bases[index])
+            || other_title(games[index]).is_some_and(|other| is_made_of(&title(&other)));
         if is_its_own && kept.insert(old.to_lowercase()) {
             titles[index] = Some(old.to_string());
         }
@@ -137,7 +150,12 @@ pub fn unique_titles<'a>(
     for (index, title) in titles.into_iter().enumerate() {
         let title = title.expect("every game got one above");
         if title != bases[index] {
-            games[index].fields.insert(Field::Title, title.clone());
+            let game = &mut *games[index];
+            game.fields.insert(Field::Title, title.clone());
+            // The list has it without the version.
+            if !title.starts_with(&bases[index]) {
+                game.plain_title = None;
+            }
             changed.push((index, title));
         }
     }

@@ -330,6 +330,8 @@ pub struct ExportGame {
     pub moved: Moved,
     /// What the launcher finds pictures by, when it isn't just the title.
     pub picture_name: Option<String>,
+    /// The title in the vault, when the one in `fields` has the version behind it.
+    pub plain_title: Option<String>,
 }
 
 /// Folders that a card's own settings name instead of the usual ones, relative to the export

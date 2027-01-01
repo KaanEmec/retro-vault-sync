@@ -426,6 +426,23 @@ fn a_game_known_by_its_file_name_and_title_gets_only_what_it_lacks() {
     assert_eq!(count(&after(&files, &games)[LIST]), 3);
 }
 
+/// The version behind a title that two games of the export share hides no game of the person's.
+#[test]
+fn a_game_of_the_person_is_known_and_keeps_its_title_when_the_export_adds_the_version() {
+    let list = list_of(&[(ID, "Orbit", r"..\Roms\Orbit.chd", "")]);
+    let files = there(&[(LIST, &list), ("Data/Platforms.xml", PLATFORMS)]);
+    let with_version = |entry: &str, version: &str| ExportGame {
+        plain_title: Some("Orbit".into()),
+        ..game(entry, &[(Field::Title, &format!("Orbit ({version})"))])
+    };
+    let games = [with_version("Orbit.chd", "World"), with_version("Orbit hack.chd", "hack")];
+    assert_eq!(codes(&export(&files, &games)), ["other-file", "no-emulator"]);
+    let written = &after(&files, &games)[LIST];
+    assert_eq!(count(written), 2);
+    assert!(written.contains("<Title>Orbit</Title>"), "{written}");
+    assert!(written.contains("<Title>Orbit (hack)</Title>"), "{written}");
+}
+
 #[test]
 fn a_game_that_starts_another_file_now_belongs_to_that_file() {
     let files = there(&[("Data/Platforms.xml", PLATFORMS)]);

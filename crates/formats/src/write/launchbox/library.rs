@@ -6,7 +6,7 @@
 //! manual that of its game.
 
 use super::super::{Destination, place};
-use super::{is_same, own_ids, title};
+use super::{is_same, own_ids, plain_title};
 use crate::launchbox::document::Document;
 use crate::launchbox::{self as rules};
 use crate::model::ExportGame;
@@ -271,7 +271,7 @@ impl<'a> Library<'a> {
         }
         let ours = |game: &ExportGame| {
             let usual = consoles[game.system.as_str()].usual;
-            (name_of(game), names::title_key(title(game)), usual)
+            (name_of(game), names::title_key(plain_title(game)), usual)
         };
         let mut sharing: HashMap<(String, String, &str), usize> = HashMap::new();
         for at in order.iter().filter(|at| found[**at].is_none()) {
@@ -404,7 +404,7 @@ impl<'a> Library<'a> {
     /// Whether a game in the folder of this one has its title and starts a program too.
     fn is_like(&self, spot: Spot, game: &ExportGame) -> bool {
         let entry = self.entry(spot);
-        names::title_key(&entry.title) == names::title_key(title(game))
+        names::title_key(&entry.title) == names::title_key(plain_title(game))
             && is_named_like(&entry.file.written, game)
     }
 }

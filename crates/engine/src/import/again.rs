@@ -219,13 +219,12 @@ pub(super) fn looks_of(
     own: Option<&OwnCard>,
 ) -> Result<Vec<(Field, Look)>> {
     let removed = catalog.removed_values(release.id)?;
-    let (incoming, _) = details(game, 0);
-    let is_echo = |field, value: &str| {
-        own.is_some_and(|own| game.entries.iter().any(|e| own.is_echo(e, release, field, value)))
-    };
+    let (mut incoming, _) = details(game, 0);
+    if let Some(own) = own {
+        own.take_echoes(&game.entries, release, &mut incoming.values);
+    }
     let current = |field| release.fields.get(&field).cloned().unwrap_or_default();
     let looks = (incoming.values.iter())
-        .filter(|(field, value)| !is_echo(**field, value))
         .filter(|(field, value)| !removed.iter().any(|(f, v)| (f, v) == (*field, *value)))
         .map(|(&field, value)| (field, look(&current(field), value)))
         .filter(|(_, look)| *look != Look::Same);

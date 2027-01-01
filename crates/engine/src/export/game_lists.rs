@@ -23,6 +23,7 @@ use formats::model::{ExportGame, Field, MediaType};
 use formats::paths::file_name;
 use formats::rules::Target;
 use formats::systems;
+use formats::versions;
 use formats::write::{self, GameList, ListFile, NoPlace, WriteError, list_place};
 use std::collections::{HashMap, HashSet};
 
@@ -220,6 +221,11 @@ fn already_there(
     let mut files = Vec::new();
     Assigner::new(vault, target, (&plan.places, &plan.drives), &common, &OtherApps::default())
         .games(&mut drafts, &mut files)?;
+    // As the export that left them there named them, had it the same games.
+    versions::tell_apart(
+        target,
+        &mut drafts.iter_mut().map(|d| &mut d.game.listed).collect::<Vec<_>>(),
+    );
     let games: Vec<PlannedGame> = drafts.into_iter().map(|draft| draft.game).collect();
     name_games(vault.id(), &games, &mut files);
     let mut destination = Destination::new(&plan.places, rules, records, progress);

@@ -237,6 +237,43 @@ fn steam_srm_games_that_share_a_title_get_the_mark_of_their_console() {
     assert_eq!(reversed[2].fields[&Field::Title], "Star Otter (SNES) (2)");
 }
 
+/// A new title would make a new shortcut, without what Steam keeps of the old one.
+#[test]
+fn steam_srm_a_title_in_the_list_stays_when_its_version_comes_or_goes() {
+    let plain = |entry: &str, version: &str| {
+        let mut game = game("snes", entry, "Star Otter");
+        game.fields.insert(Field::Revision, version.into());
+        game
+    };
+    let longer = |entry: &str, version: &str| {
+        let mut game = plain(entry, version);
+        game.fields.insert(Field::Title, format!("Star Otter ({version})"));
+        game.plain_title = Some("Star Otter".into());
+        game
+    };
+    let listed = |game: &ExportGame| match game.entry.as_str() {
+        "a.sfc" => Some("Star Otter"),
+        "b.sfc" => Some("Star Otter (SNES)"),
+        "c.sfc" => Some("Star Otter (hack)"),
+        _ => None,
+    };
+    let mut games = [
+        longer("a.sfc", "World"),
+        longer("b.sfc", "Beta"),
+        plain("c.sfc", "hack"),
+        longer("d.sfc", "Rev 1"),
+    ];
+    for _ in 0..2 {
+        unique_titles(&mut games.iter_mut().collect::<Vec<_>>(), listed);
+        let titles: Vec<&str> = games.iter().map(|g| g.fields[&Field::Title].as_str()).collect();
+        let expected =
+            ["Star Otter", "Star Otter (SNES)", "Star Otter (hack)", "Star Otter (Rev 1)"];
+        assert_eq!(titles, expected);
+        let told_apart = games.iter().filter(|game| game.plain_title.is_some()).count();
+        assert_eq!(told_apart, 1);
+    }
+}
+
 #[test]
 fn steam_srm_titles_in_the_list_stay_when_other_games_come_along() {
     fn titles(files: &mut BTreeMap<String, Vec<u8>>, games: &[ExportGame]) -> Vec<String> {

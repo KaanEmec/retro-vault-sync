@@ -30,7 +30,8 @@ const SHOWN: &str = "SELECT CASE WHEN cleared THEN NULL ELSE COALESCE(edited, im
 
 impl Catalog {
     /// Notes the vault's values as shown at a new destination: an export just wrote them there,
-    /// and plays that another destination brings back later must not count again.
+    /// and plays that another destination brings back later must not count again. Which titles
+    /// it wrote with the version behind them isn't known here, so each counts as sent like that.
     pub(super) fn note_vault_values(&self, destination: i64, scope: &Scope) -> Result<()> {
         let sql = format!(
             "INSERT OR IGNORE INTO destination_seen (destination_id, release_id, favorite,
@@ -39,6 +40,7 @@ impl Catalog {
                COALESCE(CAST(({SHOWN}'play_count') AS INTEGER), 0),
                COALESCE(CAST(({SHOWN}'play_time') AS INTEGER), 0),
                ({SHOWN}'last_played'), ({SHOWN}'title'), ({SHOWN}'title')
+                 || COALESCE(' (' || nullif(trim(({SHOWN}'revision')), '') || ')', '')
              FROM releases
              WHERE (system IN (SELECT value FROM json_each(?2))
                     OR id IN (SELECT value FROM json_each(?3)))
