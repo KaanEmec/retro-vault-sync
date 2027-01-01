@@ -425,8 +425,29 @@ fn write_file(root: &Path, file: &StoredFile) -> Result<()> {
         fs::create_dir_all(path.parent().unwrap_or(root))?;
         let mut new = File::create(&path)?;
         new.write_all(text_of(&file.path).unwrap_or_default().as_bytes())?;
+        #[cfg(windows)]
+        make_sparse(&new)?;
         new.set_len(file.size + u64::from(file.status == Status::Changed))?;
         new.set_modified(UNIX_EPOCH)
     };
     write().map_err(|source| Error::Io { path: path.clone(), source })
+}
+
+/// Windows gives a file room for all of its size, unless it is marked first. Without this the small
+/// vault takes over 700 GB.
+#[cfg(windows)]
+fn make_sparse(file: &File) -> std::io::Result<()> {
+    use std::os::windows::io::AsRawHandle;
+    use std::ptr::{null, null_mut};
+    use windows_sys::Win32::System::IO::DeviceIoControl;
+    use windows_sys::Win32::System::Ioctl::FSCTL_SET_SPARSE;
+    let (handle, mut bytes) = (file.as_raw_handle(), 0);
+    // Safety: the handle is open as long as `file` is, and the call takes and gives no data.
+    let done = unsafe {
+        DeviceIoControl(handle, FSCTL_SET_SPARSE, null(), 0, null_mut(), 0, &mut bytes, null_mut())
+    };
+    match done {
+        0 => Err(std::io::Error::last_os_error()),
+        _ => Ok(()),
+    }
 }
