@@ -512,7 +512,7 @@ export interface ChoiceCounts {
 
 export interface RemovalPreview {
   games: number
-  /** Files only these games use. They go to the computer's bin. */
+  /** Files only these games or questions use. They go to the computer's bin. */
   files: number
   bytes: number
   /** Files other games use too. They stay. */

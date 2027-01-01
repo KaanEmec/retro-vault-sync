@@ -753,6 +753,11 @@ export const text = {
     locateFew: (games: number, title: string) =>
       games > 1 ? `${title} and ${count(games - 1, 'other game')}` : title,
     linkTo: 'Link to a game',
+    deleteSome: (files: number) => `Delete ${count(files, 'file')}`,
+    deleteTitle: (files: number) => `Delete ${count(files, 'file')} without a game?`,
+    deleteText:
+      'They go to the computer’s bin. Undo can’t bring them back, but the bin can. A later import leaves them out, unless it finds their game.',
+    deleteApply: 'Delete',
     linkTitle: (items: number) => `Link ${count(items, 'file')} to a game`,
     acceptSome: (items: number) => `Accept ${number(items)}`,
     rejectSome: (items: number) => `Reject ${number(items)}`,
@@ -806,7 +811,7 @@ export const text = {
       'unmatched-media': {
         title: 'Artwork without a game',
         accept: 'Link to this game',
-        reject: 'Leave out',
+        reject: 'Delete',
       },
     } satisfies Record<QuestionKind, object>,
   },

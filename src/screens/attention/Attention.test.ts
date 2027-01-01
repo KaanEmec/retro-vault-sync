@@ -225,9 +225,9 @@ test('all artwork of an unknown game is one line, and one game takes all of it',
   await waitFor(() => expect(names()).toEqual(['sf2']))
 })
 
-test('artwork of games that are not here is left out at once', async () => {
+test('artwork of games that are not here is deleted at once, after a look at what goes', async () => {
   const { user, api } = await openAttention({ arrange: strayPictures })
-  const answer = vi.spyOn(api, 'answerQuestions')
+  const gone = vi.spyOn(api, 'deleteArtwork')
   await user.selectOptions(screen.getByLabelText('What it shows'), 'Logo')
   expect(names()).toEqual(['kof94'])
   await user.selectOptions(screen.getByLabelText('What it shows'), 'Any picture or video')
@@ -235,8 +235,29 @@ test('artwork of games that are not here is left out at once', async () => {
   await user.click(everything())
   expect(button('Link to a game')).toBeVisible()
   expect(screen.queryByRole('button', { name: /^Accept/ }), 'each needs a game').toBeNull()
-  await user.click(button('Leave out · 4'))
-  expect(answer).toHaveBeenCalledWith([2000, 2001, 2002, 2003], 'reject', undefined)
+  await user.click(button('Delete 4 files'))
+  const dialog = await screen.findByRole('dialog', { name: 'Delete 4 files without a game?' })
+  expect(await within(dialog).findByText('4 · 2.7 MB')).toBeVisible()
+  await user.click(button('Cancel', dialog))
+  expect(gone).not.toHaveBeenCalled()
+
+  await user.click(button('Delete 4 files'))
+  await waitFor(() => expect(button('Delete', screen.getByRole('dialog'))).toBeEnabled())
+  await user.click(button('Delete', screen.getByRole('dialog')))
+  expect(gone).toHaveBeenCalledWith([2000, 2001, 2002, 2003])
+  await waitFor(() => expect(screen.queryByText('kof94')).toBeNull())
+})
+
+test('the artwork of one unknown game is deleted from its review', async () => {
+  const { user, api } = await openAttention({ arrange: strayPictures })
+  const gone = vi.spyOn(api, 'deleteArtwork')
+  await user.click(button('Review', line('sf2')))
+  await user.click(button('Delete', await screen.findByRole('dialog')))
+  const dialog = await screen.findByRole('dialog', { name: 'Delete 1 file without a game?' })
+  await waitFor(() => expect(button('Delete', dialog)).toBeEnabled())
+  await user.click(button('Delete', dialog))
+  expect(gone).toHaveBeenCalledWith([2003])
+  await waitFor(() => expect(names()).not.toContain('sf2'))
 })
 
 test('the app answers what it can tell by itself, and Undo takes it back', async () => {

@@ -1,7 +1,7 @@
 use super::*;
 use crate::attention::{
-    Answer, answer_problems, answer_questions, attention, check_files, settle_questions,
-    undo_answers,
+    Answer, answer_problems, answer_questions, artwork_preview, attention, check_files,
+    delete_artwork, settle_questions, undo_answers,
 };
 use crate::database::{remove_game_database, use_game_database_file};
 use crate::details::{DetailChanges, add_media, game_details, save_details, set_main_media};
@@ -349,6 +349,10 @@ fn a_picture_without_a_game_gets_the_picked_one_and_can_go_back() {
     assert_eq!((pictures(), open().is_none()), (before + 1, true));
     undo_answers(app).unwrap();
     assert_eq!((pictures(), open().unwrap().questions[0].game.is_none()), (before, true));
+    let preview = artwork_preview(app, vec![question.id]).unwrap();
+    assert_eq!((preview.files, preview.shared_files), (1, 0));
+    delete_artwork(app, vec![question.id]).unwrap();
+    assert!(open().is_none() && !attention(app, false).unwrap().can_undo);
 }
 
 #[test]

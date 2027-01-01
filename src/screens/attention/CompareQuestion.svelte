@@ -12,9 +12,11 @@
     /** What they are about. */
     name: string
     onanswer: (answer: Answer, gameId?: number) => void
+    /** For artwork without a game. */
+    ondelete: () => void
     onclose: () => void
   }
-  let { questions, name, onanswer, onclose }: Props = $props()
+  let { questions, name, onanswer, ondelete, onclose }: Props = $props()
   const t = text.attention
   /** More pictures than this say nothing new, and each has to be read. */
   const MOST = 12
@@ -49,7 +51,7 @@
     <Button kind="plain" onclick={() => onanswer(question.ignored ? 'restore' : 'ignore')}>
       {question.ignored ? t.restore : t.ignore}
     </Button>
-    <Button onclick={() => onanswer('reject')}>{group.reject}</Button>
+    <Button onclick={() => (needsGame ? ondelete() : onanswer('reject'))}>{group.reject}</Button>
     <Button
       kind="primary"
       icon="check"

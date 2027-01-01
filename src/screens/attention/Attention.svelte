@@ -15,6 +15,7 @@
   import Tick from '../../parts/Tick.svelte'
   import CompareFile from './CompareFile.svelte'
   import CompareQuestion from './CompareQuestion.svelte'
+  import DeleteArtwork from './DeleteArtwork.svelte'
   import {
     itemsOf,
     rowsOf,
@@ -42,6 +43,7 @@
   let locating = $state.raw<LocateTarget | null>(null)
   let comparing = $state.raw<Row | null>(null)
   let reviewing = $state.raw<Row[] | null>(null)
+  let deleting = $state.raw<Row[] | null>(null)
   /** The place whose one item has been on screen, to go back once it is answered. */
   let seen: Place | null = null
   let asked = 0
@@ -100,8 +102,9 @@
   const ignored = $derived(chosen.filter((row) => row.ignored))
   const unmatched = $derived(open.filter((row) => row.type === 'unmatched-media'))
   const changed = $derived(open.filter((row) => row.type === 'changed'))
-  const refusable = $derived(open.filter((row) => row.questions.length))
-  const acceptable = $derived(refusable.filter((row) => row.type !== 'unmatched-media'))
+  const answerable = $derived(
+    open.filter((row) => row.questions.length && row.type !== 'unmatched-media'),
+  )
 
   /** The words of the one kind of question, or those that fit every kind. */
   function label(which: 'accept' | 'reject', rows: Row[]) {
@@ -138,7 +141,7 @@
   }
 
   async function run(command: () => Promise<unknown>) {
-    comparing = reviewing = null
+    comparing = reviewing = deleting = null
     try {
       await command()
     } catch (error) {
@@ -152,8 +155,16 @@
       const questions = rows.flatMap((row) => row.questions.map(({ id }) => id))
       if (problems.length) await api.answerProblems(problems, answer)
       if (questions.length) await api.answerQuestions(questions, answer, gameId)
-      const done = new Set(rows.map((row) => row.key))
-      picked = new Set([...picked].filter((key) => !done.has(key)))
+      untick(rows)
+    })
+  function untick(rows: Row[]) {
+    const done = new Set(rows.map((row) => row.key))
+    picked = new Set([...picked].filter((key) => !done.has(key)))
+  }
+  const remove = (rows: Row[]) =>
+    run(async () => {
+      await api.deleteArtwork(rows.flatMap((row) => row.questions.map(({ id }) => id)))
+      untick(rows)
     })
   const ignore = (row: Row) => answer([row], row.ignored ? 'restore' : 'ignore')
 
@@ -266,9 +277,9 @@
           <div class="bulk" role="group" aria-label={t.bulk}>
             {#if chosen.length}
               <b role="status">{t.picked(itemsOf(chosen))}</b>
-              {#if acceptable.length}
-                <Button icon="check" onclick={() => answer(acceptable, 'accept')}>
-                  {label('accept', acceptable)}
+              {#if answerable.length}
+                <Button icon="check" onclick={() => answer(answerable, 'accept')}>
+                  {label('accept', answerable)}
                 </Button>
               {/if}
               {#if changed.length}
@@ -278,10 +289,13 @@
               {/if}
               {#if unmatched.length}
                 <Button onclick={() => (reviewing = unmatched)}>{t.linkTo}</Button>
+                <Button icon="remove" onclick={() => (deleting = unmatched)}>
+                  {t.deleteSome(itemsOf(unmatched))}
+                </Button>
               {/if}
-              {#if refusable.length}
-                <Button onclick={() => answer(refusable, 'reject')}>
-                  {label('reject', refusable)}
+              {#if answerable.length}
+                <Button onclick={() => answer(answerable, 'reject')}>
+                  {label('reject', answerable)}
                 </Button>
               {/if}
               {#if open.length}
@@ -335,7 +349,18 @@
     questions={reviewing.flatMap((row) => row.questions)}
     name={reviewing.length === 1 ? reviewing[0]!.name : t.linkTitle(itemsOf(reviewing))}
     onanswer={(choice, gameId) => answer(reviewing!, choice, gameId)}
+    ondelete={() => {
+      deleting = reviewing
+      reviewing = null
+    }}
     onclose={() => (reviewing = null)}
+  />
+{/if}
+{#if deleting}
+  <DeleteArtwork
+    questions={deleting.flatMap((row) => row.questions)}
+    ondelete={() => remove(deleting!)}
+    onclose={() => (deleting = null)}
   />
 {/if}
 {#if locating}

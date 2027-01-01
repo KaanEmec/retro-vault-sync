@@ -481,8 +481,8 @@ impl Catalog {
                  AND (o.release_id IS NULL OR o.release_id NOT IN gone))
                AND NOT EXISTS (SELECT 1 FROM system_files o WHERE o.file_id = files.id)
                AND NOT EXISTS (SELECT 1 FROM saves o WHERE o.file_id = files.id)
-               AND NOT EXISTS (SELECT 1 FROM questions o
-                 WHERE json_extract(o.proposal, '$.file') = files.id AND o.id NOT IN asked
+               AND files.id NOT IN (SELECT json_extract(o.proposal, '$.file') FROM questions o
+                 WHERE json_extract(o.proposal, '$.file') IS NOT NULL AND o.id NOT IN asked
                  AND (o.release_id IS NULL OR o.release_id NOT IN gone))",
             (
                 id_list(&changes.added_files),

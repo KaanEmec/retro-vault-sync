@@ -170,6 +170,60 @@ fn what_the_vault_can_tell_is_settled_at_once_and_undone_at_once() {
 }
 
 #[test]
+fn deleted_artwork_goes_to_the_bin_and_no_import_asks_about_it_again() {
+    let dir = card(&[("images/Comet-image.png", 1), ("images/Comet-thumb.png", 2)]);
+    write(dir.path(), "ROMs/nes/images/Tide-thumb.png", &png(9, 9, [3, 0, 0]));
+    let (_dir, vault) = vault();
+    import(&vault, &read(dir.path()));
+    let asked = open(&vault);
+    assert_eq!(asked.len(), 3);
+    let file = |question: &Question| {
+        let Proposal::Media(media) = &question.proposal else { panic!("a picture") };
+        vault.catalog.files(&[media.file]).unwrap().pop()
+    };
+    // A game took one of them meanwhile, by another question or the person's hand.
+    let kept = file(&asked[2]).unwrap();
+    let orbit = releases(&vault)[0].id;
+    let link = NewMedia::named(kept.id, MediaType::Cover, "", None);
+    vault.catalog.add_media(orbit, &link).unwrap();
+    let ids = Vec::from_iter(asked.iter().map(|question| question.id));
+    let gone = Vec::from_iter(asked[..2].iter().map(|question| file(question).unwrap()));
+
+    let preview = crate::manage::preview_artwork(&vault, &ids).unwrap();
+    assert_eq!((preview.files, preview.shared_files), (2, 1));
+    assert_eq!(preview.bytes, gone.iter().map(|file| file.size).sum::<u64>());
+    crate::manage::remove_artwork(&vault, &ids).unwrap();
+    assert!(open(&vault).is_empty() && vault.catalog.last_change().unwrap().is_none());
+    assert!(gone.iter().all(|file| !vault.resolve(&file.path).unwrap().exists()));
+    assert!(asked[..2].iter().all(|question| file(question).is_none()));
+    assert!(vault.resolve(&kept.path).unwrap().is_file());
+
+    // The source still has them, and one that is new.
+    write(dir.path(), "ROMs/nes/images/Reef-thumb.png", &png(9, 9, [4, 0, 0]));
+    assert_eq!(import(&vault, &read(dir.path())).questions, 1);
+    assert_eq!(open(&vault).len(), 1);
+    // With its game it comes in.
+    write(dir.path(), "ROMs/nes/Comet.nes", &rom::gb(7));
+    import(&vault, &read(dir.path()));
+    let comet = releases(&vault).iter().position(|r| r.entry().unwrap().name == "Comet.nes");
+    assert_eq!(kinds(&vault, comet.unwrap()).len(), 2);
+}
+
+#[test]
+fn without_a_bin_no_artwork_is_deleted() {
+    let dir = card(&[("images/Comet-thumb.png", 1)]);
+    let (_dir, mut vault) = vault();
+    import(&vault, &read(dir.path()));
+    vault.bin = |_| Err(std::io::Error::other("no bin"));
+    let asked = open(&vault);
+    assert!(crate::manage::remove_artwork(&vault, &[asked[0].id]).is_err());
+    assert_eq!(open(&vault), asked);
+    let Proposal::Media(media) = &asked[0].proposal else { panic!("a picture") };
+    let file = &vault.catalog.files(&[media.file]).unwrap()[0];
+    assert!(vault.resolve(&file.path).unwrap().is_file());
+}
+
+#[test]
 fn a_second_import_of_the_source_places_what_an_earlier_version_asked_about() {
     let dir = card(&[("images/Orbit-marquee.png", 1)]);
     let (_dir, vault) = vault();

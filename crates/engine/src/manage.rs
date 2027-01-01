@@ -46,6 +46,9 @@ struct Removing {
     /// Copies of saves that leave the vault, by a backup that is taken back or by their ids.
     #[serde(default)]
     saves: Option<SavesGone>,
+    /// Questions about artwork without a game, whose files the person deletes.
+    #[serde(default)]
+    artwork: Vec<i64>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -90,9 +93,33 @@ pub fn remove(vault: &Vault, games: &[i64]) -> Result<()> {
             moves.push((used.file.path, to));
         }
     }
-    let removal =
-        Removing { games: games.to_vec(), folder, files: None, import: None, saves: None };
+    let removal = Removing { games: games.to_vec(), folder, ..Removing::default() };
     remove_with(vault, moves, removal)
+}
+
+/// What deleting the files of these questions means. Only open questions about artwork without a
+/// game count.
+pub fn preview_artwork(vault: &Vault, questions: &[i64]) -> Result<Removal> {
+    vault.catalog.read(|| {
+        let (asked, files) = vault.catalog.artwork_of(questions)?;
+        Ok(Removal {
+            games: 0,
+            files: files.len() as u64,
+            bytes: files.iter().map(|file| file.size).sum(),
+            shared_files: (asked.len() - files.len()) as u64,
+        })
+    })
+}
+
+/// Deletes artwork without a game. The files go to the computer's bin unless something else uses
+/// them, and no import asks about the same bytes again.
+pub fn remove_artwork(vault: &Vault, questions: &[i64]) -> Result<()> {
+    let _one = start(vault)?;
+    let (artwork, files) = vault.catalog.artwork_of(questions)?;
+    if artwork.is_empty() {
+        return Ok(());
+    }
+    remove_files(vault, &files, "Deleted artwork", Removing { artwork, ..Removing::default() })
 }
 
 /// Takes back the last import: removes the games it added, brings back every detail and main
@@ -195,7 +222,7 @@ fn remove_saves(
         }
     }
     let files = Some(files.iter().map(|file| file.id).collect());
-    let removal = Removing { games: Vec::new(), folder, files, import: None, saves: Some(gone) };
+    let removal = Removing { folder, files, saves: Some(gone), ..Removing::default() };
     remove_with(vault, moves, removal)
 }
 
@@ -207,6 +234,10 @@ fn forget(vault: &Vault, removal: &Removing) -> Result<()> {
             SavesGone::Backup(backup) => vault.catalog.undo_backup(*backup, files),
             SavesGone::Copies(copies) => vault.catalog.remove_copies(copies, files),
         };
+    }
+    if !removal.artwork.is_empty() {
+        let files = removal.files.as_deref().unwrap_or_default();
+        return vault.catalog.remove_artwork(&removal.artwork, files);
     }
     if let Some(operation) = removal.import {
         vault.catalog.undo_import_changes(operation)?;

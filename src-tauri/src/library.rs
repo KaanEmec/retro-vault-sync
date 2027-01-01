@@ -148,6 +148,17 @@ pub struct RemovalPreview {
     pub shared_files: u64,
 }
 
+impl From<manage::Removal> for RemovalPreview {
+    fn from(removal: manage::Removal) -> RemovalPreview {
+        RemovalPreview {
+            games: removal.games,
+            files: removal.files,
+            bytes: removal.bytes,
+            shared_files: removal.shared_files,
+        }
+    }
+}
+
 /// A system by its id, also when this version of the app doesn't know it.
 pub fn system(id: &str) -> System {
     System { id: id.into(), name: systems::get(id).map_or(id, |system| system.name).into() }
@@ -339,15 +350,7 @@ pub fn undo_changes_back(app: &App, change_id: i64) -> Result<()> {
 }
 
 pub fn removal_preview(app: &App, game_ids: Vec<i64>) -> Result<RemovalPreview> {
-    app.read(|vault| {
-        let removal = manage::preview_removal(vault, &game_ids)?;
-        Ok(RemovalPreview {
-            games: removal.games,
-            files: removal.files,
-            bytes: removal.bytes,
-            shared_files: removal.shared_files,
-        })
-    })
+    app.read(|vault| Ok(manage::preview_removal(vault, &game_ids)?.into()))
 }
 
 pub fn remove_games(app: &App, game_ids: Vec<i64>) -> Result<()> {

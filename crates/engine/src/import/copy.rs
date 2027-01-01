@@ -620,6 +620,8 @@ impl<'a> Run<'a> {
             {
                 return Ok(());
             }
+        } else if enrich::is_deleted(&self.vault.catalog, &loose.file, self.meter.progress)? {
+            return Ok(());
         }
         let system = game.and_then(|game| self.choices.of(&self.source.groups[game.group]).1);
         let system = system.filter(|_| release.is_some()).unwrap_or(UNMATCHED);

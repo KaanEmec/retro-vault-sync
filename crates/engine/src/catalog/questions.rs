@@ -1,10 +1,11 @@
 //! Uncertain things that wait for the person.
 
 use super::edits::FieldValue;
+use super::files::StoredFile;
 use super::matches::{ANSWER, Match};
 use super::releases::NewMedia;
-use super::undo::Before;
-use super::{Catalog, from_json, named, to_json};
+use super::undo::{Before, ImportChanges};
+use super::{Catalog, from_json, id_list, named, to_json};
 use crate::import::leftovers::said_by_name;
 use crate::{Error, Result};
 use formats::model::{Field, Fields, MediaType};
@@ -14,6 +15,8 @@ use serde::{Deserialize, Serialize};
 /// The group of pictures that nobody could place. Linking one doesn't make it the main one
 /// of a game that has another.
 pub const UNMATCHED: &str = "unmatched-media";
+/// Start of the subject of artwork that the person deleted. Its SHA-256 follows.
+const DELETED: &str = "unmatched-media:sha256:";
 /// Games that a changed database would match differently. Settings asks about them right
 /// after the change, so they never wait in Needs attention, also when they were kept (D-103).
 pub const DATABASE_UPDATE: &str = "database-update";
@@ -209,6 +212,60 @@ impl Catalog {
             self.remember("answers", &before)?;
             Ok(())
         })
+    }
+
+    /// The open questions of [`UNMATCHED`] among these, and their files that nothing else uses.
+    pub(crate) fn artwork_of(&self, questions: &[i64]) -> Result<(Vec<i64>, Vec<StoredFile>)> {
+        let found = self.rows(
+            "SELECT id, json_extract(proposal, '$.file') FROM questions
+             WHERE grp = ?1 AND state = 'open' AND id IN (SELECT value FROM json_each(?2))",
+            (UNMATCHED, id_list(questions)),
+            |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?)),
+        )?;
+        let (asked, files): (Vec<_>, Vec<_>) = found.into_iter().unzip();
+        let about =
+            ImportChanges { added_files: files, asked: asked.clone(), ..ImportChanges::default() };
+        Ok((asked, self.unused_after_undo(&about, &[])?))
+    }
+
+    /// Forgets the files of these questions and keeps the questions as rejected, known by the
+    /// bytes, so that [`Catalog::is_deleted_artwork`] knows the files again.
+    pub(crate) fn remove_artwork(&self, questions: &[i64], files: &[i64]) -> Result<()> {
+        self.batch(|| {
+            self.execute(
+                "UPDATE questions SET state = 'rejected'
+                 WHERE id IN (SELECT value FROM json_each(?1))",
+                [id_list(questions)],
+            )?;
+            self.execute(
+                "UPDATE OR REPLACE questions SET subject = ?1 || f.sha256 FROM files f
+                 WHERE f.id = json_extract(questions.proposal, '$.file') AND f.sha256 IS NOT NULL
+                   AND questions.id IN (SELECT value FROM json_each(?2))
+                   AND f.id IN (SELECT value FROM json_each(?3))",
+                (DELETED, id_list(questions), id_list(files)),
+            )?;
+            self.remove(&[], files)
+        })
+    }
+
+    /// Whether any artwork without a game was ever deleted. Spares reading files to know them.
+    pub(crate) fn has_deleted_artwork(&self) -> Result<bool> {
+        let found = self.rows(
+            // `;` follows `:`, so this is the part of the index with that start.
+            "SELECT 1 FROM questions WHERE subject > ?1 AND subject < 'unmatched-media:sha256;'
+             LIMIT 1",
+            [DELETED],
+            |_| Ok(()),
+        )?;
+        Ok(!found.is_empty())
+    }
+
+    /// Whether the person deleted a file with these bytes while it had no game.
+    pub(crate) fn is_deleted_artwork(&self, sha256: &str) -> Result<bool> {
+        let subject = format!("{DELETED}{sha256}");
+        let found =
+            self.rows("SELECT 1 FROM questions WHERE subject = ?1", [subject], |_| Ok(()))?;
+        Ok(!found.is_empty())
     }
 
     /// Whether a game has the file as a picture, video or manual.

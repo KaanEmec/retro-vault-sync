@@ -260,6 +260,10 @@ export interface Api {
   answerQuestions(questionIds: number[], answer: T.Answer, gameId?: number): Promise<void>
   /** Answers what needs no person, as one change for `undoAnswers`. Returns how many it was. */
   settleQuestions(): Promise<number>
+  /** What deleting the files of these questions about artwork without a game takes away. */
+  artworkPreview(questionIds: number[]): Promise<T.RemovalPreview>
+  /** Puts them into the computer's bin. Undo can't bring them back. */
+  deleteArtwork(questionIds: number[]): Promise<void>
   undoAnswers(): Promise<void>
   /** Reads all files of the vault and reports `check` progress. `quick` compares only sizes
    *  and times. */
@@ -476,6 +480,8 @@ const tauri: Api = {
   attention: (includeIgnored) => invoke('attention', { includeIgnored }),
   answerProblems: (problemIds, answer) => invoke('answer_problems', { problemIds, answer }),
   settleQuestions: () => invoke('settle_questions'),
+  artworkPreview: (questionIds) => invoke('artwork_preview', { questionIds }),
+  deleteArtwork: (questionIds) => invoke('delete_artwork', { questionIds }),
   answerQuestions: (questionIds, answer, gameId) =>
     invoke('answer_questions', { questionIds, answer, gameId }),
   undoAnswers: () => invoke('undo_answers'),

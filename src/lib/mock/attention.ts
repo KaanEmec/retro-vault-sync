@@ -10,6 +10,8 @@ type AttentionApi = Pick<
   | 'answerProblems'
   | 'answerQuestions'
   | 'settleQuestions'
+  | 'artworkPreview'
+  | 'deleteArtwork'
   | 'undoAnswers'
   | 'checkFiles'
 >
@@ -122,6 +124,14 @@ export function attentionApi(world: World): AttentionApi {
         'accept',
       )
       return ids.length
+    },
+    async artworkPreview(ids) {
+      return { games: 0, files: ids.length, bytes: ids.length * 700_000, sharedFiles: 0 }
+    },
+    async deleteArtwork(ids) {
+      world.questions = world.questions.filter((item) => !ids.includes(item.id))
+      world.undoAnswers = null
+      world.changed()
     },
     async answerQuestions(ids, answer, gameId) {
       const unmatched = world.questions.some(

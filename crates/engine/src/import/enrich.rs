@@ -633,11 +633,27 @@ pub(super) fn is_removed(
     if removed.is_empty() {
         return Ok(false);
     }
+    Ok(content(file, progress)?.is_some_and(|sha256| removed.contains(&sha256)))
+}
+
+/// Whether the person deleted a file with the same bytes as artwork without a game.
+pub(super) fn is_deleted(
+    catalog: &Catalog,
+    file: &SourceFile,
+    progress: &dyn Progress,
+) -> Result<bool> {
+    if !catalog.has_deleted_artwork()? {
+        return Ok(false);
+    }
+    content(file, progress)?.map_or(Ok(false), |sha256| catalog.is_deleted_artwork(&sha256))
+}
+
+/// The SHA-256 of a file, or `None` when it can't be read. Copying it says what is wrong.
+fn content(file: &SourceFile, progress: &dyn Progress) -> Result<Option<String>> {
     match hash::sha256(&file.path, progress) {
-        Ok(sha256) => Ok(removed.contains(&sha256)),
+        Ok(sha256) => Ok(Some(sha256)),
         Err(Error::Cancelled) => Err(Error::Cancelled),
-        // Copying it says what is wrong.
-        Err(_) => Ok(false),
+        Err(_) => Ok(None),
     }
 }
 

@@ -2,6 +2,7 @@
 
 use crate::details::source_name;
 use crate::error::{Result, refused};
+use crate::library::RemovalPreview;
 use crate::log::time_text;
 use crate::state::App;
 use crate::system_files::{self, GameRef};
@@ -449,6 +450,16 @@ pub fn answer_problems(app: &App, problem_ids: Vec<String>, answer: Answer) -> R
 /// Answers the questions that need no person. Returns how many there were.
 pub fn settle_questions(app: &App) -> Result<usize> {
     app.change(|vault| Ok(leftovers::settle(vault)?))
+}
+
+/// What deleting this artwork without a game would take from the vault.
+pub fn artwork_preview(app: &App, question_ids: Vec<i64>) -> Result<RemovalPreview> {
+    app.read(|vault| Ok(manage::preview_artwork(vault, &question_ids)?.into()))
+}
+
+/// The files go to the computer's bin. Undo can't bring them back.
+pub fn delete_artwork(app: &App, question_ids: Vec<i64>) -> Result<()> {
+    app.change_files(|vault| Ok(manage::remove_artwork(vault, &question_ids)?))
 }
 
 /// `game_id` is the game that the person picked for a picture without one.
