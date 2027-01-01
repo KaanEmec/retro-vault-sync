@@ -264,6 +264,10 @@ fn menu(out: &mut Output, folder: &str, is_new: bool) {
         return out.put(own, old);
     }
     if !is_new {
+        // It stays as it is. A menu that can't be read looks like this too, and is reported.
+        if let Some(old) = old {
+            out.put(menu, old);
+        }
         return;
     }
     if names.iter().any(|name| name.to_lowercase().ends_with(".txt")) {
