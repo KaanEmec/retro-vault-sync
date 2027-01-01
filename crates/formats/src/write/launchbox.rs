@@ -70,6 +70,11 @@ fn title(game: &ExportGame) -> &str {
     title.filter(|title| !title.trim().is_empty()).unwrap_or(file_stem(file_name(&game.entry)))
 }
 
+/// The title that a game of the person's has too: the one before the version behind it.
+fn plain_title(game: &ExportGame) -> &str {
+    game.plain_title.as_deref().unwrap_or_else(|| title(game))
+}
+
 /// The platform of each game: the one that has it already, or for a new game the one with most of
 /// the vault's games. Only a console without a platform gets a new one.
 pub(super) fn settle_folders(
@@ -141,15 +146,18 @@ pub(super) fn settle_titles(
             Is::There(spot) | Is::Known(spot) => {
                 let entry = library.entry(spot);
                 if !ours.contains(&spot) && !entry.title.is_empty() && entry.title != title(game) {
-                    let text = format!(
-                        "LaunchBox has this game as {}, and it keeps that title. Its pictures \
-                         there are named after it.",
-                        entry.title
-                    );
-                    let folder = place(target, &target.roms.path, game);
-                    let path = Some(format!("{folder}/{}", game.entry).into());
-                    notes.push(Note { code: "title-kept".into(), path, text });
+                    if entry.title != plain_title(game) {
+                        let text = format!(
+                            "LaunchBox has this game as {}, and it keeps that title. Its pictures \
+                             there are named after it.",
+                            entry.title
+                        );
+                        let folder = place(target, &target.roms.path, game);
+                        let path = Some(format!("{folder}/{}", game.entry).into());
+                        notes.push(Note { code: "title-kept".into(), path, text });
+                    }
                     game.fields.insert(Field::Title, entry.title.clone());
+                    game.plain_title = None;
                 }
                 entry.id.clone()
             }

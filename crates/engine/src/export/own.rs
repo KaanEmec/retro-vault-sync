@@ -7,8 +7,9 @@ use super::manifest::{Manifest, Owner};
 use super::records::records_around;
 use crate::Result;
 use crate::catalog::releases::Release;
-use formats::model::{ExportGame, Field, SourceEntry};
+use formats::model::{ExportGame, Field, Fields, SourceEntry};
 use formats::rules::{self, Target};
+use formats::versions::{plain, with_version};
 use formats::write::{Kept, kept};
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -48,33 +49,55 @@ impl OwnCard {
         })
     }
 
-    /// Whether the launcher would show `value` for what the vault has, or had before an edit.
-    pub fn is_echo(
-        &self,
-        entry: &SourceEntry,
-        release: &Release,
-        field: Field,
-        value: &str,
-    ) -> bool {
+    /// Takes out of a game's details what the launcher only shows because the app wrote it there.
+    /// A title that is the person's loses the version that the app put behind it.
+    pub fn take_echoes(&self, entries: &[SourceEntry], release: &Release, details: &mut Fields) {
+        let is_echo =
+            |field, value: &str| entries.iter().any(|e| self.is_echo(e, release, field, value));
+        details.retain(|field, value| !is_echo(*field, value));
+        let version = release.shown(Field::Revision).unwrap_or_default();
+        if let Some(title) = details.get_mut(&Field::Title)
+            && plain(release.title(), version).is_none()
+            && let Some(without) = plain(title, version)
+            && entries.iter().any(|entry| self.has(entry))
+        {
+            *title = without.to_string();
+        }
+    }
+
+    /// Whether the app wrote the file of this entry.
+    fn has(&self, entry: &SourceEntry) -> bool {
+        self.manifests.iter().any(|manifest| manifest.has(&entry.path))
+    }
+
+    /// Whether the launcher would show `value` for what the vault has, or had before an edit. A
+    /// title also with the game's version behind it, as an export gives it to games that share one.
+    fn is_echo(&self, entry: &SourceEntry, release: &Release, field: Field, value: &str) -> bool {
         let Some(known) = release.fields.get(&field) else { return false };
-        if !self.manifests.iter().any(|manifest| manifest.has(&entry.path)) {
+        if !self.has(entry) {
             return false;
         }
         let path = entry.key.strip_prefix(&entry.folder).unwrap_or(&entry.key);
-        let ours = [known.shown(), known.imported.as_deref()];
-        ours.into_iter().flatten().any(|ours| {
+        let mut ours: Vec<String> = known.now_and_before().map(String::from).collect();
+        if let Some(version) =
+            release.fields.get(&Field::Revision).filter(|_| field == Field::Title)
+        {
+            let longer = version.now_and_before();
+            let longer = longer.flat_map(|v| known.now_and_before().map(|t| with_version(t, v)));
+            ours.extend(longer.collect::<Vec<_>>());
+        }
+        ours.into_iter().any(|ours| {
             let game = ExportGame {
                 system: release.system.clone(),
                 folder: entry.folder.clone(),
                 entry: path.trim_start_matches('/').into(),
-                fields: [(field, ours.to_string())].into(),
+                fields: [(field, ours.clone())].into(),
                 ..ExportGame::default()
             };
-            self.targets.iter().any(|target| match kept(target, &game, field) {
-                Kept::Same => ours == value,
-                Kept::As(there) => there == value,
-                Kept::Nothing | Kept::Perhaps => false,
-            })
+            let shows = |target: &&Target| {
+                matches!(kept(target, &game, field), Kept::As(there) if there == value)
+            };
+            ours == value || self.targets.iter().any(shows)
         })
     }
 }

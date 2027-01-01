@@ -46,6 +46,11 @@ impl FieldValue {
         if self.cleared { None } else { self.edited.as_deref().or(self.imported.as_deref()) }
     }
 
+    /// What the vault shows, and what came before an edit.
+    pub(crate) fn now_and_before(&self) -> impl Iterator<Item = &str> {
+        [self.shown(), self.imported.as_deref()].into_iter().flatten()
+    }
+
     /// Whether the person decided about this detail.
     pub fn is_personal(&self) -> bool {
         self.cleared || self.edited.is_some()

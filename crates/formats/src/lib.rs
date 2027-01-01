@@ -26,5 +26,6 @@ pub mod rules;
 pub mod screenscraper;
 pub mod steam_srm;
 pub mod systems;
+pub mod versions;
 pub mod write;
 mod yaml;

@@ -240,10 +240,7 @@ impl Run<'_> {
         let mut brought = Brought::default();
         let release = if let Some(existing) = &work.existing {
             if let Some(own) = &self.own {
-                let is_echo = |field, value: &str| {
-                    game.entries.iter().any(|entry| own.is_echo(entry, existing, field, value))
-                };
-                details.values.retain(|field, value| !is_echo(*field, value));
+                own.take_echoes(&game.entries, existing, &mut details.values);
             }
             let is_other_edition = work.is_other_edition;
             if is_other_edition {
