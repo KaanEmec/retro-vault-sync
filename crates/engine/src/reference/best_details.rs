@@ -104,6 +104,15 @@ impl Meaning {
         known.unwrap_or_else(|| Meaning::Names(names(field, value)))
     }
 
+    /// The same text for the same meaning.
+    pub fn key(&self) -> String {
+        match self {
+            Meaning::Date(parts) => parts.iter().map(u32::to_string).collect::<Vec<_>>().join("-"),
+            Meaning::Players(most) => most.to_string(),
+            Meaning::Names(names) => names.iter().cloned().collect::<Vec<_>>().join("/"),
+        }
+    }
+
     /// Whether both can be true. `1991` agrees with `1991-07-15`, and a genre with the same one
     /// and its subgenre.
     pub fn agrees(&self, other: &Meaning) -> bool {

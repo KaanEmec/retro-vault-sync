@@ -4,13 +4,15 @@ use crate::error::{Result, refused};
 use crate::log;
 use crate::state::{App, lock};
 use crate::system_files::GameRef;
+use engine::catalog::Catalog;
 use engine::catalog::matches::ANSWER;
 use engine::catalog::questions::Proposal;
 use engine::import::recognise;
 use engine::progress::Progress;
+use engine::reference::database_details::{self, Filled};
 use engine::reference::database_files::{self, Console, PROJECT, Prepared, Skipped, Support};
 use engine::reference::database_sources::{self as sources, How, Source};
-use engine::reference::{Reference, database_details, database_download as download};
+use engine::reference::{Reference, database_download as download};
 use engine::vault::Vault;
 use formats::model::Field;
 use formats::paths::file_name;
@@ -540,9 +542,27 @@ pub struct FilledDetails {
     pub change: Option<i64>,
 }
 
-/// Fills empty details of every game from the databases, as one change that Undo takes back.
-pub fn fill_details(app: &Arc<App>) -> Result<FilledDetails> {
-    let filled = app.run_task("details", |progress| {
+/// The better details that wait in Needs attention.
+#[derive(Debug, PartialEq, Serialize)]
+pub struct BetterDetails {
+    pub games: usize,
+    pub details: usize,
+}
+
+/// Compares the details of every game with the databases and offers the better ones in Needs
+/// attention, only on request. Changes no game.
+pub fn find_better_details(app: &Arc<App>) -> Result<BetterDetails> {
+    let found = with_databases(app, database_details::offer)?;
+    app.library_changed();
+    Ok(BetterDetails { games: found.games, details: found.fields })
+}
+
+/// Work on the details of all games.
+fn with_databases(
+    app: &Arc<App>,
+    work: impl FnOnce(&Catalog, &Reference, &dyn Progress) -> engine::Result<Filled>,
+) -> Result<Filled> {
+    app.run_task("details", |progress| {
         // Games that are still being looked up, such as after a database was added, would
         // quietly get nothing.
         while app.hashing.is_running() {
@@ -553,8 +573,13 @@ pub fn fill_details(app: &Arc<App>) -> Result<FilledDetails> {
         }
         let reference = crate::import::lists(app);
         let vault = app.vault()?;
-        Ok(database_details::fill(&vault.catalog, &reference, progress)?)
-    })?;
+        Ok(work(&vault.catalog, &reference, progress)?)
+    })
+}
+
+/// Fills empty details of every game from the databases, as one change that Undo takes back.
+pub fn fill_details(app: &Arc<App>) -> Result<FilledDetails> {
+    let filled = with_databases(app, database_details::fill)?;
     app.library_changed();
     let last = app.read(|vault| Ok(vault.catalog.last_change()?))?;
     let change = last.filter(|last| filled.fields > 0 && last.action == "database_details");

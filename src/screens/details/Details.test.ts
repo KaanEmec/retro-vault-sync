@@ -85,6 +85,31 @@ test('a detail that a database filled in says which database, once', async () =>
   expect(named).toHaveLength(2)
 })
 
+test('each detail says where its value came from, also one that was accepted', async () => {
+  await openGame('Alpine Run', {
+    arrange: (world, api) => {
+      world.wrongYears = 42
+      const game = world.game(ALPINE)
+      world.games = world.games.map((other) =>
+        other === game ? { ...game, edits: { ...game.edits, players: '1-3' } } : other,
+      )
+      void api.findBetterDetails().then(() =>
+        api.answerQuestions(
+          world.questions.map(({ id }) => id),
+          'accept',
+        ),
+      )
+    },
+  })
+  const origin = (name: string) =>
+    within(panel()).getByText(name, { selector: 'dt' }).closest('div')!
+  await waitFor(() =>
+    expect(origin('Released')).toHaveTextContent('From MAME arcade list, accepted by you'),
+  )
+  expect(origin('Players')).toHaveTextContent('Edited by you')
+  expect(origin('Developer')).toHaveTextContent('From OLD CARD · ES-DE')
+})
+
 test('a new title is saved and the file keeps its name', async () => {
   const { user, api, world } = await edit('Alpine Run')
   const { files } = await api.gameDetails(ALPINE)

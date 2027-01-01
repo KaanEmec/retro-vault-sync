@@ -23,6 +23,8 @@ export interface MockGame {
   original: Partial<Record<Field, string>>
   /** The game database that filled in an original. */
   filledBy?: Partial<Record<Field, string>>
+  /** The game database whose value the person took as an edit. */
+  takenFrom?: Partial<Record<Field, string>>
   /** Personal edits. `null` clears a field. */
   edits: Partial<Record<Field, string | null>>
   tags: string[]

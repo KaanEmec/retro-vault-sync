@@ -9,6 +9,7 @@ import type {
   LibrarySummary,
   LookupStatus,
   Operation,
+  QuestionKind,
   VaultState,
 } from './types'
 
@@ -27,8 +28,8 @@ export type Place =
   /** `system` opens the list filtered, `file` opens one entry. `exportTarget` is the target of
    *  the export under review that asks for the file and waits for the way back. */
   | { name: 'system-files'; system?: string; file?: string; exportTarget?: string }
-  /** `item` is the id of a problem or question to show first. */
-  | { name: 'attention'; item?: string }
+  /** `item` is the id of a problem or question to show first, `type` the filter to start with. */
+  | { name: 'attention'; item?: string; type?: QuestionKind }
   /** `path` is read at once. `limit` asks only for media and details of a system or games. */
   | { name: 'import'; path?: string; limit?: ImportLimit }
   /** Without `games` everything is ticked. `list` exports one game list. */

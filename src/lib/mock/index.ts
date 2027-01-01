@@ -372,6 +372,35 @@ function databaseApi(world: World) {
       world.changed()
       return { games, details, change }
     },
+    /** The first games with a year are a year off. */
+    async findBetterDetails(): Promise<T.BetterDetails> {
+      const dated = world.games.filter(
+        ({ original, edits }) => original.release_date && !('release_date' in edits),
+      )
+      const better = dated.slice(0, world.wrongYears).map((game): T.Question => {
+        const field = 'release_date'
+        const year = game.original[field]!
+        const text = String(Number(year.slice(0, 4)) - 1)
+        return {
+          id: 5000 + game.id,
+          kind: 'better-detail',
+          game: { id: game.id, title: game.original.title ?? game.base, system: game.system },
+          shows: null,
+          about: null,
+          current: { text: year, field, fileId: null, source: 'OLD CARD · ES-DE' },
+          incoming: { text, field, fileId: null, source: 'MAME arcade list' },
+          evidence: 'A game database that knows this detail well says something else.',
+          ignored: false,
+        }
+      })
+      world.questions = [
+        ...world.questions.filter((item) => item.kind !== 'better-detail'),
+        ...better,
+      ]
+      const open = better.filter((item) => !world.answers.has(`question-${item.id}`))
+      world.changed()
+      return { games: open.length, details: open.length }
+    },
     async undoFill(change: number) {
       const undo = world.undo
       if (!undo || undo.id !== change) fail('refused', 'This change can no longer be undone.')

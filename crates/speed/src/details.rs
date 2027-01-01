@@ -1,10 +1,11 @@
 //! Filling empty details of every game from a database that knows all of them, taking the run
-//! back, and finding better values than those that a library gave.
+//! back, and finding, offering and taking better values than those that a library gave.
 
 use crate::measure::Results;
 use crate::{Result, expect};
+use engine::catalog::questions::{Proposal, Question, QuestionState};
 use engine::reference::Reference;
-use engine::reference::database_details::{FIELDS, better, fill};
+use engine::reference::database_details::{FIELDS, better, fill, offer};
 use engine::reference::database_files::{add, files, read};
 use engine::vault::Vault;
 use formats::paths::file_stem;
@@ -98,5 +99,22 @@ pub fn work(vault: &Vault, folder: &Path, results: &mut Results) -> Result<()> {
     let found = results.time("details: find better ones in 2 databases", 30_000, 3, |_| {
         Ok(better(catalog, &reference, &())?)
     })?;
-    expect("better details", found.len(), known)
+    expect("better details", found.len(), known)?;
+    let offered = results.time("details: offer them in Needs attention", 60_000, 2, |_| {
+        Ok(offer(catalog, &reference, &())?)
+    })?;
+    expect("offered details", offered.fields, known)?;
+    let open = results.time("details: read what is offered", 5000, 3, |_| {
+        Ok(catalog.questions(QuestionState::Open)?)
+    })?;
+    let better = |question: &&Question| matches!(question.proposal, Proposal::Better { .. });
+    let ids: Vec<i64> = open.iter().filter(better).map(|question| question.id).collect();
+    expect("questions about better details", ids.len(), known)?;
+    results.time("details: take all of them", 60_000, 1, |_| {
+        Ok(catalog.answer(&ids, QuestionState::Accepted)?)
+    })?;
+    let change = catalog.last_change()?.ok_or("the answers can't be undone")?;
+    results.time("details: undo the answers", 60_000, 1, |_| {
+        Ok(engine::manage::undo(vault, change.id)?)
+    })
 }

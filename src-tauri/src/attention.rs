@@ -8,7 +8,7 @@ use crate::state::App;
 use crate::system_files::{self, GameRef};
 use engine::catalog::files::{self, FileKind, Status, StoredFile};
 use engine::catalog::questions::{
-    DESTINATION_CHANGE, Proposal, Question as Asked, QuestionState, UNMATCHED,
+    BETTER_DETAIL, DESTINATION_CHANGE, Proposal, Question as Asked, QuestionState, UNMATCHED,
 };
 use engine::catalog::releases::{NewMedia, Release};
 use engine::catalog::saves::SaveCopy;
@@ -273,6 +273,7 @@ fn picture(proposal: &Proposal) -> Option<i64> {
         Proposal::Field { .. }
         | Proposal::Fetched { .. }
         | Proposal::Match { .. }
+        | Proposal::Better { .. }
         | Proposal::Save { .. } => None,
     }
 }
@@ -324,6 +325,17 @@ fn question(
             // The window shows both as a suggested match.
             let kind = if from_database { FILE_NAME_MATCH } else { "field" };
             (kind, current, incoming, evidence)
+        }
+        Proposal::Better { field, shown, value, by } => {
+            let side =
+                |text, source| QuestionSide { text, field: Some(field), file_id: None, source };
+            let from = game.and_then(|game| game.fields.get(&field)?.source);
+            let evidence = match by.len() {
+                0 | 1 => "A game database that knows this detail well says something else.",
+                _ => "More than one game database says something else.",
+            };
+            let current = side(shown, source(from));
+            (BETTER_DETAIL, Some(current), side(value, Some(by.join(", "))), evidence)
         }
         // Settings asks these, right after a database changed (D-103).
         Proposal::Match { values, .. } => {

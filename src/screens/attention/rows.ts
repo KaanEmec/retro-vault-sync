@@ -1,6 +1,6 @@
 import { app } from '../../lib/app.svelte'
 import { text } from '../../lib/text'
-import type { Attention, MediaType, Problem, Question, QuestionKind } from '../../lib/types'
+import type { Attention, Field, MediaType, Problem, Question, QuestionKind } from '../../lib/types'
 
 export type RowType = Problem['kind'] | QuestionKind
 export type SortKey = keyof typeof text.attention.sort
@@ -14,6 +14,8 @@ export interface Row {
   detail: string
   source: string
   shows: MediaType[]
+  /** The detail that a better value is for. */
+  field: Field | null
   ignored: boolean
   problem: Problem | null
   questions: Question[]
@@ -28,6 +30,7 @@ const TYPES: RowType[] = [
   'save',
   'file-name-match',
   'field',
+  'better-detail',
   'media',
   'unmatched-media',
 ]
@@ -53,6 +56,7 @@ function ofProblem(problem: Problem): Row {
     detail: [games, problem.consequence].filter(Boolean).join(' · '),
     source: '',
     shows: [],
+    field: null,
     ignored: problem.ignored,
     problem,
     questions: [],
@@ -67,6 +71,7 @@ const ofQuestion = (question: Question): Row => ({
   detail: difference(question),
   source: question.incoming.source ?? '',
   shows: question.shows ? [question.shows] : [],
+  field: question.kind === 'better-detail' ? question.incoming.field : null,
   ignored: question.ignored,
   problem: null,
   questions: [question],
@@ -107,7 +112,8 @@ export const systemOf = (row: Row) => (row.system ? app.systemName(row.system) :
 
 export const sortValue: Record<SortKey, (row: Row) => string> = {
   name: (row) => row.name,
-  type: (row) => String(TYPES.indexOf(row.type)),
+  // Better values of one detail stand together.
+  type: (row) => `${TYPES.indexOf(row.type)} ${row.field ? text.fields[row.field] : ''}`,
   system: systemOf,
   detail: (row) => row.detail,
   source: (row) => row.source,

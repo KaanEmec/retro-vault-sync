@@ -437,6 +437,7 @@ export const text = {
     cleared: 'Cleared',
     moreDetails: 'More details',
     yourEdits: 'Edited by you',
+    takenFrom: (database: string) => `From ${database}, accepted by you`,
     noSource: 'Without a named source',
     /** The game database that filled in a value, or the site that gave it to a scraper's cache,
      *  and the day. */
@@ -771,6 +772,8 @@ export const text = {
     everyType: (items: number) => `Every type · ${number(items)}`,
     shows: 'What it shows',
     showsAny: 'Any picture or video',
+    detail: 'Detail',
+    everyDetail: 'Every detail',
     system: 'Console',
     everySystem: 'Every console',
     noSystem: 'No console',
@@ -830,6 +833,11 @@ export const text = {
       field: {
         title: 'Incoming changes',
         accept: 'Use incoming',
+        reject: 'Keep mine',
+      },
+      'better-detail': {
+        title: 'Better details',
+        accept: 'Use better details',
         reject: 'Keep mine',
       },
       media: {
@@ -1982,6 +1990,15 @@ export const text = {
         : 'No database knows more about the games.',
     unfilled: 'The filled-in details were taken out again.',
     fillNow: 'Fill in details',
+    better: 'Find better details',
+    betterText:
+      'Compares what your libraries say with the databases, and lists every better value in Needs attention. Nothing changes until you accept it there.',
+    finding: 'Comparing details…',
+    found: (details: number, games: number) =>
+      details
+        ? `${count(details, 'better detail')} of ${count(games, 'game')} in Needs attention.`
+        : 'The databases know nothing better.',
+    reviewBetter: 'Review better details',
     knows: (name: string, games: number) =>
       games ? `${name} knows ${number(games)} of your games` : `${name} knows none of your games`,
     knowsText: (content: number, name: number, details: number, games: number) =>

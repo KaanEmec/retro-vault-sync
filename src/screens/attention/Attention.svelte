@@ -4,7 +4,14 @@
   import { app, type Place } from '../../lib/app.svelte'
   import { dateTime } from '../../lib/format'
   import { text } from '../../lib/text'
-  import type { Answer, Attention, LocateTarget, MediaType, QuestionKind } from '../../lib/types'
+  import type {
+    Answer,
+    Attention,
+    Field,
+    LocateTarget,
+    MediaType,
+    QuestionKind,
+  } from '../../lib/types'
   import Button from '../../parts/Button.svelte'
   import CheckFiles from '../../parts/CheckFiles.svelte'
   import Icon from '../../parts/Icon.svelte'
@@ -35,9 +42,10 @@
   let data = $state.raw<Attention | null>(null)
   let showIgnored = $state(false)
   let search = $state('')
-  let type = $state<RowType | null>(null)
+  let type = $state<RowType | null>(untrack(() => place.type ?? null))
   let system = $state<string | null>(null)
   let shows = $state<MediaType | null>(null)
+  let detail = $state<Field | null>(null)
   let sort = $state<SortKey>('type')
   let descending = $state(false)
   let picked = $state.raw(new Set<string>())
@@ -75,6 +83,13 @@
       shows,
     ),
   )
+  const details = $derived(
+    offered(
+      visible.map((row) => row.field),
+      detail,
+    ),
+  )
+  const ofDetail = (wanted: Field) => visible.filter((row) => row.field === wanted).length
   const ofType = (wanted: RowType) => itemsOf(visible.filter((row) => row.type === wanted))
 
   const order = new Intl.Collator('en', { numeric: true, sensitivity: 'base' })
@@ -88,6 +103,7 @@
           (type === null || row.type === type) &&
           (system === null || systemOf(row) === system) &&
           (shows === null || row.shows.includes(shows)) &&
+          (detail === null || row.field === detail) &&
           (!typed ||
             [...names(row), row.detail].some((part) => part.toLowerCase().includes(typed))),
       )
@@ -273,6 +289,20 @@
                   ...kinds.map((value) => ({ value, label: text.media[value] })),
                 ]}
                 onchoose={(value) => (shows = value)}
+              />
+            {/if}
+            {#if details.length}
+              <Select
+                label={t.detail}
+                value={detail}
+                options={[
+                  { value: null, label: t.everyDetail },
+                  ...details.map((value) => ({
+                    value,
+                    label: `${text.fields[value]} · ${ofDetail(value)}`,
+                  })),
+                ]}
+                onchoose={(value) => (detail = value)}
               />
             {/if}
           </div>

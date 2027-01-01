@@ -281,6 +281,12 @@ export interface Change {
   games: number
 }
 
+/** The better details that wait in Needs attention. */
+export interface BetterDetails {
+  games: number
+  details: number
+}
+
 /** What one run of Fill in details filled. */
 export interface FilledDetails {
   games: number
@@ -413,6 +419,8 @@ export interface FieldValue {
   edited: boolean
   /** Library the original came from. */
   source: string | null
+  /** The game database whose value the person took instead of the original. */
+  takenFrom?: string
   /** The game database that filled in the original, or the site that gave it to a scraper's
    *  cache, and when. */
   provided?: Provided
@@ -1562,7 +1570,8 @@ export interface QuestionGroup {
 }
 
 /** Kinds of the catalog's `questions` table. */
-export type QuestionKind = 'field' | 'media' | 'unmatched-media' | 'file-name-match' | 'save'
+export type QuestionKind =
+  'field' | 'better-detail' | 'media' | 'unmatched-media' | 'file-name-match' | 'save'
 
 export interface Question {
   id: number

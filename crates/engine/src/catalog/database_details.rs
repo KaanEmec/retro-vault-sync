@@ -1,7 +1,8 @@
 //! Details that game databases filled in, and which database gave each.
 
+use super::questions::BETTER_DETAIL;
 use super::undo::Before;
-use super::{Catalog, id_list};
+use super::{Catalog, id_list, named};
 use crate::Result;
 use formats::model::Field;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -121,29 +122,61 @@ impl Catalog {
                     continue;
                 }
                 self.touch_listed(*release, *field);
-                self.execute(
-                    "DELETE FROM database_details WHERE release_id = ?1 AND field = ?2",
-                    (release, field.as_str()),
-                )?;
-                let mut kept: Vec<&(String, String)> = Vec::new();
-                for found in values {
-                    if !kept.iter().any(|(_, value)| *value == found.1) {
-                        kept.push(found);
-                    }
-                }
-                for (place, (database, value)) in kept.into_iter().enumerate() {
-                    self.execute(
-                        "INSERT INTO database_details
-                           (release_id, field, place, database, value) VALUES (?1, ?2, ?3, ?4, ?5)",
-                        (release, field.as_str(), place, database, value),
-                    )?;
-                }
+                self.put_said(*release, *field, values)?;
                 filled.entry(*field).or_default().push(*release);
             }
             let mut filled: Vec<(Field, Vec<i64>)> = filled.into_iter().collect();
             filled.sort();
             Ok(filled)
         })
+    }
+
+    /// Keeps what the databases say of a field, each value once.
+    fn put_said(&self, release: i64, field: Field, values: &[(String, String)]) -> Result<()> {
+        self.execute(
+            "DELETE FROM database_details WHERE release_id = ?1 AND field = ?2",
+            (release, field.as_str()),
+        )?;
+        let mut kept: Vec<&(String, String)> = Vec::new();
+        for found in values {
+            if !kept.iter().any(|(_, value)| *value == found.1) {
+                kept.push(found);
+            }
+        }
+        for (place, (database, value)) in kept.into_iter().enumerate() {
+            self.execute(
+                "INSERT INTO database_details
+                   (release_id, field, place, database, value) VALUES (?1, ?2, ?3, ?4, ?5)",
+                (release, field.as_str(), place, database, value),
+            )?;
+        }
+        Ok(())
+    }
+
+    /// What the databases said of every detail of a release: `(database, value)`.
+    pub fn said_values(&self, release: i64) -> Result<Vec<(Field, String, String)>> {
+        self.rows(
+            "SELECT field, database, value FROM database_details WHERE release_id = ?1
+             ORDER BY field, place",
+            [release],
+            |r| Ok((named(r, "field", Field::parse)?, r.get(1)?, r.get(2)?)),
+        )
+    }
+
+    /// Keeps what the databases say of a field that has the value `shown`. When one of them
+    /// filled it in, that one stays the first, as the one that the value came from.
+    pub(super) fn keep_said(
+        &self,
+        release: i64,
+        field: Field,
+        shown: &str,
+        values: &[(String, String)],
+    ) -> Result<()> {
+        let mut known = self.database_values(release)?;
+        let mut all = known.remove(&field).unwrap_or_default();
+        all.retain(|(_, value)| value == shown);
+        all.extend(values.iter().cloned());
+        self.put_said(release, field, &all)
     }
 
     /// What the databases said of each detail of a release that still shows the value they
@@ -193,8 +226,14 @@ impl Catalog {
         Ok(())
     }
 
-    /// Empties the details of a release that still show what databases filled in.
+    /// Empties the details of a release that still show what databases filled in, and forgets the
+    /// better values that they offered and nobody answered.
     pub(super) fn drop_database_values(&self, release: i64) -> Result<()> {
+        self.execute(
+            "DELETE FROM questions WHERE release_id = ?1 AND state = 'open'
+               AND grp > ?2 || ':' AND grp < ?2 || ';'",
+            (release, BETTER_DETAIL),
+        )?;
         self.execute(
             "DELETE FROM release_fields WHERE release_id = ?1 AND source_id IS NULL
                AND edited IS NULL AND NOT cleared AND imported = (SELECT d.value

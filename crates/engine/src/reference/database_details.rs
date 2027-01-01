@@ -5,10 +5,10 @@
 //! imported library, an edit and a field that the person cleared all stay. Where databases
 //! differ, the best value is taken, as [`best_details`] decides, and the others are kept.
 //!
-//! [`better`] finds values that are better than those the vault has. Nothing is replaced with
-//! them until the person says so.
+//! [`better`] finds values that are better than those the vault has, and [`offer`] puts them into
+//! Needs attention when the person asks. Nothing is replaced until they say so there.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
 use formats::arcade::has_sets;
 use formats::model::Field;
@@ -19,6 +19,7 @@ use super::{Reference, database_files};
 use crate::Result;
 use crate::catalog::Catalog;
 use crate::catalog::database_details::{Found, Impersonal, Unfilled};
+use crate::catalog::questions::{BETTER_DETAIL, NewQuestion, Proposal};
 use crate::progress::Progress;
 
 #[cfg(test)]
@@ -34,7 +35,7 @@ pub const FIELDS: [Field; 6] = [
     Field::Series,
 ];
 
-/// What one run filled.
+/// What one run filled, or offers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Filled {
     pub games: usize,
@@ -148,6 +149,29 @@ pub fn better(
         Ok(())
     })?;
     Ok(found)
+}
+
+/// Offers the better values in Needs attention, in place of those that waited there. The same
+/// value is never offered again for a game that refused it. Returns what waits now.
+pub fn offer(catalog: &Catalog, reference: &Reference, progress: &dyn Progress) -> Result<Filled> {
+    let found = better(catalog, reference, progress)?;
+    let questions: Vec<_> = found
+        .into_iter()
+        .map(|Better { release, field, shown, by, values }| {
+            let value = values[0].1.clone();
+            let meaning = Meaning::of(field, &value).key();
+            let question = NewQuestion {
+                group: format!("{BETTER_DETAIL}:{field}"),
+                subject: format!("{BETTER_DETAIL}:{release}:{field}:{meaning}"),
+                release: Some(release),
+                proposal: Proposal::Better { field, shown, value, by },
+            };
+            (question, values)
+        })
+        .collect();
+    let asked = catalog.offer_better(&questions)?;
+    let games: HashSet<&i64> = asked.iter().collect();
+    Ok(Filled { games: games.len(), fields: asked.len() })
 }
 
 fn for_each(

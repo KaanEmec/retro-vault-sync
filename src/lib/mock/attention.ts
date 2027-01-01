@@ -157,7 +157,23 @@ export function attentionApi(world: World): AttentionApi {
             return title ? { ...game, original: { ...game.original, title } } : game
           })
         }
-      } else if (answer === 'accept') accept(ids)
+      } else if (answer === 'accept') {
+        accept(ids)
+        const better = world.questions.filter(
+          (item) => ids.includes(item.id) && item.kind === 'better-detail',
+        )
+        world.games = world.games.map((game) => {
+          const mine = better.filter((item) => item.game?.id === game.id)
+          if (!mine.length) return game
+          const of = (side: (item: T.Question) => string | null) =>
+            Object.fromEntries(mine.map((item) => [item.incoming.field!, side(item)]))
+          return {
+            ...game,
+            edits: { ...game.edits, ...of((item) => item.incoming.text) },
+            takenFrom: { ...game.takenFrom, ...of((item) => item.incoming.source) },
+          }
+        })
+      }
       world.changed()
     },
     async undoAnswers() {

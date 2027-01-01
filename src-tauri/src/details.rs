@@ -96,12 +96,16 @@ pub enum GameIssue {
 }
 
 #[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct FieldValue {
     pub field: Field,
     pub value: Option<String>,
     pub original: Option<String>,
     pub edited: bool,
     pub source: Option<String>,
+    /// The game database whose value the person took instead of the original.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub taken_from: Option<String>,
     /// The site that gave the original to the source, and when, for a scraper's cache.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub provided: Option<Provided>,
@@ -224,7 +228,13 @@ fn collect(app: &App, vault: &Vault, id: i64) -> Result<GameDetails> {
             }),
             None => None,
         },
-        fields: fields(&game, &name_of, &records, &catalog.database_values(id)?),
+        fields: fields(
+            &game,
+            &name_of,
+            &records,
+            &catalog.database_values(id)?,
+            &catalog.said_values(id)?,
+        ),
         other_fields: records
             .iter()
             .flat_map(|(source, record)| record.extra.iter().map(move |extra| (source, extra)))
@@ -298,6 +308,7 @@ fn fields(
     name_of: &dyn Fn(Option<i64>) -> Option<String>,
     records: &[(i64, SourceEntry)],
     databases: &BTreeMap<Field, Vec<(String, String)>>,
+    said: &[(Field, String, String)],
 ) -> Vec<FieldValue> {
     let mut names: Vec<Field> = CORE_FIELDS.to_vec();
     names.extend(game.fields.keys().filter(|field| !CORE_FIELDS.contains(field)));
@@ -307,11 +318,14 @@ fn fields(
         let provided = of_source.find_map(|(_, record)| record.provided.get(&field));
         let database = databases.get(&field).and_then(|values| values.first());
         let database = database.map(|(database, _)| database.clone());
+        let edited = value.edited.as_ref().filter(|_| !value.cleared);
+        let taken = said.iter().find(|(of, _, said)| *of == field && Some(said) == edited);
         FieldValue {
             // A scraper's cache names its site and day; otherwise the database that filled it in.
             provided: (provided.cloned().filter(|_| value.imported.is_some()))
                 .or_else(|| database.map(|by| Provided { by, ..Default::default() })),
             field,
+            taken_from: taken.map(|(_, database, _)| database.clone()),
             value: value.shown().map(String::from),
             edited: value.is_personal(),
             source: name_of(value.source).filter(|_| value.imported.is_some()),

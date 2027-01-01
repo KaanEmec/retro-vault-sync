@@ -91,6 +91,72 @@ test('accepting 38 covers and pressing Undo brings back all 38 questions', async
   await waitFor(() => expect(total()).toBe(38))
 })
 
+/** A vault of 800 games, of which 17 have another year than the databases. */
+async function openBetter() {
+  const opened = await openApp({
+    arrange: (world) => {
+      nothingWrong(world)
+      const [game] = world.games
+      world.games = Array.from({ length: 800 }, (_, i) => ({
+        ...game!,
+        id: i + 1,
+        system: i % 2 ? 'psx' : 'snes',
+        original: { title: `Game ${i}`, release_date: '1994' },
+        edits: {},
+      }))
+      world.wrongYears = 17
+    },
+  })
+  await opened.api.findBetterDetails()
+  app.go({ name: 'attention', type: 'better-detail' })
+  await screen.findByRole('table')
+  return opened
+}
+
+test('a review of 800 games with 17 different years is two clicks, and Undo brings all back', async () => {
+  const { user, world, api } = await openBetter()
+  const years = () => world.games.map((game) => game.edits.release_date ?? '1994')
+  const answers = vi.spyOn(api, 'answerQuestions')
+  expect(total()).toBe(17)
+  expect(line('Game 0')).toHaveTextContent('Released: 1994 → 1993')
+  expect(line('Game 0')).toHaveTextContent('MAME arcade list')
+
+  await user.click(everything())
+  await user.click(button('Use better details · 17'))
+  await screen.findByText('Everything is in order')
+  expect(answers, 'one change').toHaveBeenCalledTimes(1)
+  expect(years().filter((year) => year === '1993')).toHaveLength(17)
+
+  await user.click(button('Undo last action'))
+  await waitFor(() => expect(total()).toBe(17))
+  expect(years().every((year) => year === '1994')).toBe(true)
+})
+
+test('better details are kept out for one console or one detail, and not asked again', async () => {
+  const { user, world, api } = await openBetter()
+  world.questions.push({
+    ...world.questions[0]!,
+    id: 9000,
+    current: { text: '1', field: 'players', fileId: null, source: 'OLD CARD' },
+    incoming: { text: '1-2', field: 'players', fileId: null, source: 'NPlayers' },
+  })
+  world.changed()
+  await waitFor(() => expect(total()).toBe(18))
+  expect(lines()[0], 'one detail stands together').toHaveTextContent('Players')
+  await user.selectOptions(screen.getByLabelText('Detail'), 'Players · 1')
+  await user.click(everything())
+  await user.click(button('Use better details · 1'))
+  await screen.findByText('Nothing fits this search.')
+  await user.selectOptions(screen.getByLabelText('Detail'), 'Every detail')
+  await user.selectOptions(screen.getByLabelText('Console'), 'PlayStation')
+  await waitFor(() => expect(total()).toBe(8))
+  await user.click(everything())
+  await user.click(button('Keep mine · 8'))
+  await screen.findByText('Nothing fits this search.')
+  expect(world.games.every((game) => !('release_date' in game.edits))).toBe(true)
+  expect(await api.findBetterDetails()).toEqual({ games: 9, details: 9 })
+})
+
 test('a cover is compared with the incoming one before it is used', async () => {
   const { user, world } = await openAttention({ arrange: covers })
   await user.type(screen.getByRole('searchbox'), 'Cover 7')

@@ -265,6 +265,9 @@ test('needs attention', async () => {
   await dialog()
   await expectClean('question')
   await closeDialog(user)
+  await api.findBetterDetails()
+  await user.selectOptions(await screen.findByLabelText('Detail'), 'Released · 3')
+  await expectClean('better details')
   api.attention = async () => ({
     problems: [],
     questions: [],
@@ -726,6 +729,9 @@ test('activity and settings with their dialogs', async () => {
   await goTo(user, 'Settings')
   await screen.findByText('86 GB')
   await expectClean('settings')
+  await click(user, 'Find better details')
+  await screen.findByRole('button', { name: 'Review better details' })
+  await expectClean('better details were found')
   for (const name of [
     'Restore catalog backup',
     'Move or back up the vault',

@@ -468,6 +468,129 @@ fn the_answer_is_the_same_whatever_the_order_in_which_databases_were_added() {
 }
 
 #[test]
+fn better_values_are_offered_taken_as_one_change_and_brought_back_by_undo() {
+    use crate::catalog::questions::{Proposal, QuestionState};
+    let (dir, _vault_dir, vault) = setup();
+    add_file(dir.path(), "mame0289.xml", LISTXML);
+    add_file(dir.path(), "nplayers.ini", NPLAYERS);
+    let catalog = &vault.catalog;
+    let had = [(Field::ReleaseDate, "1992-03-01"), (Field::Players, "1")];
+    let kite = from_library(&vault, "orbitk.zip", &had);
+    let other = from_library(&vault, "orbitkj.zip", &[(Field::Players, "1-4")]);
+    let before = catalog.releases(&[kite, other]).unwrap();
+    let reference = reference(dir.path());
+    let offered = offer(catalog, &reference, &()).unwrap();
+    assert_eq!(offered, Filled { games: 2, fields: 3 });
+    assert_eq!(catalog.releases(&[kite, other]).unwrap(), before, "only offered");
+    // Asked for again, the same three wait, and no more.
+    assert_eq!(offer(catalog, &reference, &()).unwrap(), offered);
+    let open = || catalog.questions(QuestionState::Open).unwrap();
+    let groups: Vec<String> = open().into_iter().map(|question| question.group).collect();
+    let players = "better-detail:players";
+    assert_eq!(groups, [players, players, "better-detail:release_date"]);
+    let year = open().remove(2);
+    let proposal = Proposal::Better {
+        field: Field::ReleaseDate,
+        shown: "1992-03-01".into(),
+        value: "1991".into(),
+        by: vec!["mame0289.xml".into()],
+    };
+    assert_eq!((year.release, year.proposal), (Some(kite), proposal));
+
+    let ids: Vec<i64> = open().iter().map(|question| question.id).collect();
+    catalog.answer(&ids, QuestionState::Accepted).unwrap();
+    assert_eq!(shown(&vault, kite, Field::ReleaseDate).as_deref(), Some("1991"));
+    assert_eq!(shown(&vault, kite, Field::Players).as_deref(), Some("1-2"));
+    assert_eq!(shown(&vault, other, Field::Players).as_deref(), Some("1-2"));
+    assert!(open().is_empty());
+    // The library says its year again, and the person's answer stays.
+    let source = catalog.add_source("es-de", None, "/cards/old").unwrap();
+    let change = catalog.last_change().unwrap().unwrap();
+    assert_eq!((change.action.as_str(), change.games), ("answers", 2));
+    catalog.undo(change.id).unwrap();
+    assert_eq!(catalog.releases(&[kite, other]).unwrap(), before);
+    assert_eq!(open().iter().map(|question| question.id).collect::<Vec<_>>(), ids);
+    catalog.answer(&ids, QuestionState::Accepted).unwrap();
+    let again = details(Some(source), &[(Field::ReleaseDate, "1992-04-01")]);
+    catalog.merge_fields(kite, &again).unwrap();
+    assert_eq!(shown(&vault, kite, Field::ReleaseDate).as_deref(), Some("1991"));
+}
+
+#[test]
+fn a_refused_value_returns_only_when_a_database_says_something_new() {
+    use crate::catalog::questions::QuestionState;
+    let (dir, _vault_dir, vault) = setup();
+    add_file(dir.path(), "mame0289.xml", LISTXML);
+    let catalog = &vault.catalog;
+    from_library(&vault, "orbitk.zip", &[(Field::Players, "1")]);
+    let offered = || offer(catalog, &reference(dir.path()), &()).unwrap().fields;
+    let refuse = |state| {
+        let open = catalog.questions(QuestionState::Open).unwrap();
+        catalog.answer(&[open[0].id], state).unwrap();
+    };
+    assert_eq!(offered(), 1);
+    refuse(QuestionState::Rejected);
+    assert_eq!(offered(), 0);
+    // Another list says the same, and then one says something else.
+    add_file(dir.path(), "mame0290.xml", LISTXML);
+    assert_eq!(offered(), 0);
+    add_file(dir.path(), "nplayers.ini", NPLAYERS);
+    assert_eq!(offered(), 1);
+    refuse(QuestionState::Ignored);
+    assert_eq!(offered(), 0);
+    assert_eq!(catalog.questions(QuestionState::Ignored).unwrap().len(), 1);
+}
+
+#[test]
+fn an_offer_goes_with_an_edit_a_new_match_and_what_it_was_made_for() {
+    use crate::catalog::questions::QuestionState;
+    let (dir, _vault_dir, vault) = setup();
+    add_file(dir.path(), "mame0289.xml", LISTXML);
+    let catalog = &vault.catalog;
+    let kite = from_library(&vault, "orbitk.zip", &[(Field::Players, "1")]);
+    let reference = reference(dir.path());
+    let open = || catalog.questions(QuestionState::Open).unwrap();
+    offer(catalog, &reference, &()).unwrap();
+    let asked = open()[0].id;
+    catalog.edit(&[kite], Field::Players, &Edit::Set("1-3".into())).unwrap();
+    assert!(open().is_empty(), "nothing is suggested against an edit");
+    // Also when the window still showed it.
+    catalog.answer(&[asked], QuestionState::Accepted).unwrap();
+    assert_eq!(shown(&vault, kite, Field::Players).as_deref(), Some("1-3"));
+    let change = catalog.last_change().unwrap().unwrap();
+    catalog.undo(change.id).unwrap();
+    catalog.edit(&[kite], Field::Players, &Edit::UseOriginal).unwrap();
+    assert_eq!(open().len(), 1);
+
+    let set = |entry: &str| Match {
+        database: "arcade".into(),
+        list: "MAME".into(),
+        version: "1".into(),
+        entry: entry.into(),
+        algo: "crc32".into(),
+        verified: true,
+    };
+    catalog.set_match(kite, &set("orbitk")).unwrap();
+    assert_eq!(open().len(), 1);
+    catalog.set_match(kite, &set("orbitkj")).unwrap();
+    assert!(open().is_empty(), "it was about another set");
+}
+
+#[test]
+fn a_value_that_a_database_filled_in_still_names_it_beside_a_better_one() {
+    let (dir, _vault_dir, vault) = setup();
+    add_file(dir.path(), "mame0289.xml", LISTXML);
+    let catalog = &vault.catalog;
+    let kite = add_game(&vault, "arcade", "orbitk.zip");
+    fill(catalog, &reference(dir.path()), &()).unwrap();
+    add_file(dir.path(), "nplayers.ini", NPLAYERS);
+    assert_eq!(offer(catalog, &reference(dir.path()), &()).unwrap().fields, 1);
+    let players = [("mame0289.xml", "1-4"), ("nplayers.ini", "1-2")];
+    let values = catalog.database_values(kite).unwrap();
+    assert_eq!(values[&Field::Players], players.map(|(d, v)| (d.to_string(), v.to_string())));
+}
+
+#[test]
 fn values_are_read_in_the_app_s_form_and_unknown_ones_are_left_out() {
     let cases = [
         ("users", "4", Some((Field::Players, "1-4"))),

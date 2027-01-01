@@ -30,6 +30,17 @@ pub const NAME_MATCH: &str = "online-name-match";
 /// makes the value the person's own, and the one that came in stays underneath.
 pub const DESTINATION_CHANGE: &str = "destination-change";
 
+/// Begins the group of better values that game databases have for details of a library, such as
+/// `better-detail:players`. A yes makes the value the person's own, so that no import brings the
+/// old one back, and the library's stays underneath.
+pub const BETTER_DETAIL: &str = "better-detail";
+/// Leaves out a better value for a detail that the person or an import changed since: nothing is
+/// suggested against an edit, and nothing that the person didn't see is replaced.
+const IS_STILL_BETTER: &str = "(substr(q.grp, 1, 14) != 'better-detail:' OR EXISTS (
+    SELECT 1 FROM release_fields v WHERE v.release_id = q.release_id
+      AND v.field = json_extract(q.proposal, '$.field') AND v.edited IS NULL AND NOT v.cleared
+      AND v.imported = json_extract(q.proposal, '$.shown')))";
+
 /// Whether a group is [`NAME_MATCH`], or one of its parts, such as `online-name-match:snes`
 /// for what can be answered together for a console.
 pub fn is_name_match(group: &str) -> bool {
@@ -73,6 +84,8 @@ pub enum Proposal {
     /// Another entry of a game database, with the title, region and revision that it gives.
     /// They replace only guesses: the person's edits and a library's values stay.
     Match { matched: Match, values: Fields },
+    /// A better value for a detail, from the databases in `by`, while the vault has `shown`.
+    Better { field: Field, shown: String, value: String, by: Vec<String> },
 }
 
 #[derive(Debug, Clone)]
@@ -149,7 +162,10 @@ impl Catalog {
     /// [`DATABASE_UPDATE`].
     pub fn questions(&self, state: QuestionState) -> Result<Vec<Question>> {
         self.rows(
-            "SELECT * FROM questions WHERE state = ?1 AND grp != ?2 ORDER BY grp, id",
+            &format!(
+                "SELECT * FROM questions q WHERE state = ?1 AND grp != ?2 AND {IS_STILL_BETTER}
+                 ORDER BY grp, id"
+            ),
             [state.as_str(), DATABASE_UPDATE],
             question,
         )
@@ -351,6 +367,15 @@ impl Catalog {
                 before.fields.push((release, *field, self.field(release, *field)?));
                 self.put_field(release, *field, &value)
             }
+            Proposal::Better { field, shown, value, .. } => {
+                let current = self.field(release, *field)?;
+                if current.is_personal() || current.shown() != Some(shown) {
+                    return Ok(());
+                }
+                let value = FieldValue { edited: Some(value.clone()), ..current.clone() };
+                before.fields.push((release, *field, current));
+                self.put_field(release, *field, &value)
+            }
             Proposal::Match { matched, values } => {
                 before.matches.push((release, self.matches(&[release])?.remove(&release)));
                 self.set_match(release, &accepted(matched))?;
@@ -402,6 +427,34 @@ impl Catalog {
 
     pub fn question(&self, id: i64) -> Result<Option<Question>> {
         Ok(self.rows("SELECT * FROM questions WHERE id = ?1", [id], question)?.pop())
+    }
+
+    /// Offers better values of details in place of those that were offered before and nobody
+    /// answered, each with what every database says. One that the person refused or ignored isn't
+    /// asked again. Returns the games of those that it asks.
+    pub(crate) fn offer_better(
+        &self,
+        better: &[(NewQuestion, Vec<(String, String)>)],
+    ) -> Result<Vec<i64>> {
+        self.batch(|| {
+            self.execute(
+                "DELETE FROM questions WHERE state = 'open' AND grp > ?1 || ':' AND grp < ?1 || ';'",
+                [BETTER_DETAIL],
+            )?;
+            let mut asked = Vec::new();
+            for (question, values) in better {
+                let (Some(release), Proposal::Better { field, shown, .. }) =
+                    (question.release, &question.proposal)
+                else {
+                    continue;
+                };
+                self.keep_said(release, *field, shown, values)?;
+                if self.ask(question)? {
+                    asked.push(release);
+                }
+            }
+            Ok(asked)
+        })
     }
 
     /// Takes back a question, so that the same evidence may ask it again.

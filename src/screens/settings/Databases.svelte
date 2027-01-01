@@ -11,6 +11,7 @@
   import { bytes } from '../../lib/format'
   import { text } from '../../lib/text'
   import type {
+    BetterDetails,
     Database,
     DatabaseChange,
     DatabaseKnown,
@@ -60,6 +61,9 @@
   /** The last run of Fill in details, until it is undone. */
   let filled = $state.raw<FilledDetails | null>(null)
   let fillStatus = $state('')
+  /** Better details are looked for, and what the last search found. */
+  let comparing = $state(false)
+  let better = $state.raw<BetterDetails | null>(null)
 
   /** The vaults that wait for their copies of the databases that earlier versions kept. */
   let waiting = $state.raw<WaitingVault[]>([])
@@ -254,6 +258,15 @@
     } finally {
       filling = false
     }
+  }
+
+  async function findBetter() {
+    comparing = true
+    better = null
+    await attempt(async () => {
+      better = await api.findBetterDetails()
+    })
+    comparing = false
   }
 
   async function unfill() {
@@ -514,6 +527,20 @@
     {/if}
   </div>
   <p class="fill" role="status">{note?.fills ? '' : fillStatus}</p>
+  <p class="apart">{words.betterText}</p>
+  <div class="line">
+    <Button icon="search" disabled={comparing || filling} onclick={findBetter}>
+      {words.better}
+    </Button>
+    {#if better?.details}
+      <Button kind="link" onclick={() => app.go({ name: 'attention', type: 'better-detail' })}>
+        {words.reviewBetter}
+      </Button>
+    {/if}
+  </div>
+  <p class="fill" role="status">
+    {comparing ? words.finding : better ? words.found(better.details, better.games) : ''}
+  </p>
 </section>
 
 {#if app.databaseFile}

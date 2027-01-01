@@ -551,6 +551,27 @@ test('empty details are filled in from the databases, and the run is undone as o
   await waitFor(() => expect(world.games).toBe(before))
 })
 
+test('better details are looked for on request, and reviewed in Needs attention', async () => {
+  const { user, world } = await openSettings()
+  const before = world.games
+  const databases = within(await part())
+  const find = () => user.click(databases.getByRole('button', { name: 'Find better details' }))
+  world.wrongYears = 0
+  await find()
+  expect(await databases.findByText('The databases know nothing better.')).toBeVisible()
+  expect(databases.queryByRole('button', { name: 'Review better details' })).toBeNull()
+  world.wrongYears = 3
+  await find()
+  expect(
+    await databases.findByText('3 better details of 3 games in Needs attention.'),
+  ).toBeVisible()
+  expect(world.games, 'nothing changes before the review').toBe(before)
+  await user.click(databases.getByRole('button', { name: 'Review better details' }))
+  const table = await screen.findByRole('table', { name: 'Files and questions' })
+  expect(table).toHaveAttribute('aria-rowcount', '4')
+  expect(screen.getByLabelText('Type')).toHaveDisplayValue('Better details · 3')
+})
+
 test('after a database is added it says what it knows, and one press fills the details', async () => {
   const { user, world } = await openSettings((world) => three(world))
   const before = world.games

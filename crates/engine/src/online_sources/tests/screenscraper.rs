@@ -268,6 +268,7 @@ fn about(proposal: &Proposal) -> String {
         Proposal::Fetched { kind, .. } => kind.to_string(),
         Proposal::Save { .. } => "save".into(),
         Proposal::Match { .. } => "match".into(),
+        Proposal::Better { .. } => "better".into(),
     }
 }
 

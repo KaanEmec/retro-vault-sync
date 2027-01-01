@@ -8,8 +8,8 @@ use crate::alternatives::{Alternative, ChoiceCounts, ChoiceOption, Chosen, Pick}
 use crate::attention::{Answer, Attention, CheckResult};
 use crate::computer::{self, AppInfo, NewVersion};
 use crate::database::{
-    Database, DatabaseChange, DatabaseFile, DatabaseKnown, DatabaseSource, FilledDetails,
-    GameDatabase, WaitingVault,
+    BetterDetails, Database, DatabaseChange, DatabaseFile, DatabaseKnown, DatabaseSource,
+    FilledDetails, GameDatabase, WaitingVault,
 };
 use crate::destinations::{Destination, Drive, ExportTarget, KnownPlace, Remembered};
 use crate::details::{DetailChanges, GameDetails};
@@ -259,6 +259,7 @@ commands! {
         forget_database_file() -> ();
         fill_details() -> FilledDetails;
         undo_fill(change: i64) -> ();
+        find_better_details() -> BetterDetails;
         database_sources() -> Vec<DatabaseSource>;
         download_database(source: String) -> DatabaseFile;
         open_database_page(source: String) -> ();

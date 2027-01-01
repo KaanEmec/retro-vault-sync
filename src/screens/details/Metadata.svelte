@@ -45,15 +45,27 @@
     const groups = new Map<string, { name: string; value: string; field?: Field }[]>()
     const add = (source: string, name: string, value: string, field?: Field) =>
       groups.set(source, [...(groups.get(source) ?? []), { name, value, field }])
-    for (const { field, value, edited, source, provided } of game.fields) {
+    for (const { field, value, edited, source, provided, takenFrom } of game.fields) {
       if (value === null || coreFields.includes(field) || inHead.includes(field)) continue
       const database = provided && text.details.providedBy(provided.by, null)
-      const from = edited ? text.details.yourEdits : (source ?? database ?? text.details.noSource)
+      const own = takenFrom ? text.details.takenFrom(takenFrom) : text.details.yourEdits
+      const from = edited ? own : (source ?? database ?? text.details.noSource)
       add(from, text.fields[field], fieldText(field, value), field)
     }
     for (const { name, value, source } of game.otherFields) add(source, name, value)
     return [...groups]
   })
+
+  /** Where a shown value came from: what the person took or wrote, the site or database that
+   *  gave it, or the library. */
+  function from({ edited, takenFrom, provided, source }: FieldValue): string | null {
+    if (takenFrom) return text.details.takenFrom(takenFrom)
+    if (edited) return text.details.yourEdits
+    if (provided) {
+      return text.details.providedBy(provided.by, provided.at ? date(provided.at) : null)
+    }
+    return source && text.details.providedBy(source, null)
+  }
 
   const missing = ({ edited }: FieldValue) => (edited ? text.details.cleared : text.common.missing)
 </script>
@@ -98,14 +110,8 @@
         <dd>
           {#if detail.value}
             <b>{fieldText(detail.field, detail.value)}</b>
-            {#if detail.provided && !detail.edited}
-              <small>
-                {text.details.providedBy(
-                  detail.provided.by,
-                  detail.provided.at ? date(detail.provided.at) : null,
-                )}
-              </small>
-            {/if}
+            {const origin = $derived(from(detail))}
+            {#if origin}<small>{origin}</small>{/if}
           {:else}
             <small>{missing(detail)}</small>
           {/if}

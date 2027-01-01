@@ -302,6 +302,8 @@ export interface Api {
   /** Fills empty details of every game from the databases. `undoFill` takes the run back.
    *  Reports `details` progress. */
   fillDetails(): Promise<T.FilledDetails>
+  /** Offers better details than those of the libraries in Needs attention. Changes no game. */
+  findBetterDetails(): Promise<T.BetterDetails>
   /** Takes back one run of `fillDetails`; refused once anything else changed. */
   undoFill(change: number): Promise<void>
   /** The databases for this vault's consoles. No site is asked. */
@@ -504,6 +506,7 @@ const tauri: Api = {
   databaseKnown: (id) => invoke('database_known', { id }),
   forgetDatabaseFile: () => invoke('forget_database_file'),
   fillDetails: () => invoke('fill_details'),
+  findBetterDetails: () => invoke('find_better_details'),
   undoFill: (change) => invoke('undo_fill', { change }),
   databaseSources: () => invoke('database_sources'),
   downloadDatabase: (source) => invoke('download_database', { source }),

@@ -111,6 +111,7 @@ export function libraryApi(world: World): LibraryApi {
           !game.filledBy?.[field] && {
             provided: { by: 'screenscraper', at: '2026-01-15T12:00:00Z' },
           }),
+        ...(field in game.edits && game.takenFrom?.[field] && { takenFrom: game.takenFrom[field] }),
         ...(game.filledBy?.[field] && { provided: { by: game.filledBy[field] } }),
       })),
       otherFields: [
