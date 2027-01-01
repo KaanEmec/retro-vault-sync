@@ -693,7 +693,7 @@ export type ImportRule = 'fill' | 'overwrite' | 'ask' | 'per_kind'
 /** `beside` only for media: the new file is added and the main one stays. */
 export type KindRule = 'skip' | 'fill' | 'beside' | 'overwrite' | 'ask'
 
-/** `both` only for media: both stay and the new one becomes the main one. */
+/** `both` only for media: the new one comes in beside the main one, which stays. */
 export type CompareAnswer = 'mine' | 'new' | 'both'
 
 export interface ImportAnswer {
@@ -765,9 +765,27 @@ export interface ImportPlan {
   along: string[]
   /** Favourites and custom collections, with how many of their games the import takes. */
   lists: PlannedList[]
-  /** Every kind that the collection has, with the number of games in the vault where it
-   *  differs. For the rule of each kind. */
-  kinds: { kind: ImportKind; differ: number }[]
+  /** Every kind that the collection has, for its rule and the review. */
+  kinds: KindPlan[]
+}
+
+/** What the import does with one kind, as the choices stand. */
+export interface KindPlan {
+  kind: ImportKind
+  /** Games in the vault where the collection has another one, whatever the rule. */
+  differ: number
+  /** Files or values that come in, also for new games. Not those that wait for an answer, and
+   *  not artwork without a game. */
+  planned: number
+  /** The size of the planned files. 0 for details. The drive may need more, see `neededBytes`. */
+  bytes: number
+  /** Games whose value or main file changes. */
+  replaced: number
+  /** Own edits and chosen main files that stay although the rule is `overwrite`. */
+  kept: number
+  /** Differences with the rule `ask`, and those without an answer. */
+  questions: number
+  unanswered: number
 }
 
 export type ImportBlocker = 'question' | 'space' | 'no_vault' | 'nothing_new' | 'busy'

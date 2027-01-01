@@ -72,6 +72,7 @@ fn an_import_sends_the_shapes_of_the_border() {
     check("ImportGroup", &plan.groups[0]);
     check("ImportGroupChoice", &plan.choices.groups[0]);
     check("MediaTotal", &plan.media[0]);
+    check("KindPlan", &plan.kinds[0]);
     let operation = desk.import("source", Some("vault"));
     check("Operation", &operation);
     check("Operation", &desk.events("operation")[0]);

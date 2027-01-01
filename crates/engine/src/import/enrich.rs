@@ -8,7 +8,7 @@
 use super::again::{Compared, ask_media, own_card, same_source};
 use super::layout::details;
 use super::match_certainty::{Candidate, Verdict, accepted, takes_from_another_edition};
-use super::plan::Choices;
+use super::plan::{Choices, KindCount};
 use super::selection;
 use super::source::{FoundGame, FoundMedia, Source, SourceFile};
 use crate::catalog::Catalog;
@@ -53,7 +53,7 @@ formats::named_enum! {
 }
 
 /// A kind of media or a detail.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", tag = "of", content = "name")]
 pub enum Kind {
     Media(MediaType),
@@ -542,6 +542,7 @@ impl Settle<'_> {
         looks: &[(Field, Look)],
         is_other_edition: bool,
         effects: &mut Effects,
+        kinds: &mut BTreeMap<Kind, KindCount>,
     ) -> bool {
         let mut brings = false;
         for &(field, look) in looks {
@@ -550,12 +551,27 @@ impl Settle<'_> {
                 && matches!(look, Look::Differs { .. })
                 && !is_counter(field);
             effects.questions += usize::from(is_asked);
+            let count = kinds.entry(Kind::Detail(field)).or_default();
+            count.questions += usize::from(is_asked);
             match change {
                 Change::Leave => {}
-                Change::Fill => effects.filled_details += 1,
-                Change::Replace => effects.replaced += 1,
-                Change::Kept => effects.edits_kept += 1,
-                Change::Ask => effects.unanswered += 1,
+                Change::Fill => {
+                    effects.filled_details += 1;
+                    count.planned += 1;
+                }
+                Change::Replace => {
+                    effects.replaced += 1;
+                    count.replaced += 1;
+                    count.planned += 1;
+                }
+                Change::Kept => {
+                    effects.edits_kept += 1;
+                    count.kept += 1;
+                }
+                Change::Ask => {
+                    effects.unanswered += 1;
+                    count.unanswered += 1;
+                }
             }
             brings |= !matches!(change, Change::Leave | Change::Kept);
         }
@@ -578,17 +594,40 @@ impl Settle<'_> {
     }
 
     /// Counts what a new file of a kind would do to a game that has some of it, for the plan.
-    pub fn count_media(&self, kind: MediaType, had: Had, beside: bool, effects: &mut Effects) {
+    /// Which files come is counted by the plan, because games can share one.
+    pub fn count_media(
+        &self,
+        kind: MediaType,
+        had: Had,
+        beside: bool,
+        effects: &mut Effects,
+        count: &mut KindCount,
+    ) {
         let rule = self.overwrite.rule(Kind::Media(kind));
-        effects.questions += usize::from(rule == Rule::Ask && !beside);
+        let is_asked = usize::from(rule == Rule::Ask && !beside);
+        effects.questions += is_asked;
+        count.questions += is_asked;
         match self.place(kind, had, true, beside) {
-            Placing::Main { .. } => effects.replaced += 1,
-            Placing::Ask => effects.unanswered += 1,
+            Placing::Main { .. } => {
+                effects.replaced += 1;
+                count.replaced += 1;
+            }
+            Placing::Ask => {
+                effects.unanswered += 1;
+                count.unanswered += 1;
+            }
             Placing::Link => {
-                effects.edits_kept += usize::from(rule == Rule::Overwrite && had.chosen)
+                let is_kept = usize::from(rule == Rule::Overwrite && had.chosen);
+                effects.edits_kept += is_kept;
+                count.kept += is_kept;
             }
             Placing::Leave => {}
         }
+    }
+
+    /// Whether a new file of this kind waits for an answer, unless it only comes beside.
+    pub fn asks_media(&self, kind: MediaType, had: Had) -> bool {
+        self.place(kind, had, true, false) == Placing::Ask
     }
 
     /// Whether a new file of this kind would be used at all. Others aren't copied.

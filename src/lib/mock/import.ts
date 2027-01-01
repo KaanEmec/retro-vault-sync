@@ -169,8 +169,16 @@ export function importApi(world: World): ImportApi {
     const copy = (kind: T.MediaType) => {
       const total = media.get(kind) ?? { files: 0, bytes: 0 }
       media.set(kind, { files: total.files + 1, bytes: total.bytes + mediaBytes(kind) })
+      count(kind).planned++
+      count(kind).bytes += mediaBytes(kind)
     }
-    const differ = new Map<T.ImportKind, number>()
+    const kinds = new Map<T.ImportKind, T.KindPlan>()
+    const count = (kind: T.ImportKind) => {
+      const none = { differ: 0, planned: 0, bytes: 0, replaced: 0 }
+      const found = kinds.get(kind) ?? { kind, ...none, kept: 0, questions: 0, unanswered: 0 }
+      kinds.set(kind, found)
+      return found
+    }
     const n = {
       newGames: 0,
       existingGames: 0,
@@ -203,7 +211,7 @@ export function importApi(world: World): ImportApi {
       group.bytes += gameBytes(game, system ?? 'snes')
       if (accepted) group.existing++
       KINDS.forEach((kind, k) => {
-        if (game.has & (1 << k) && !differ.has(kind)) differ.set(kind, 0)
+        if (game.has & (1 << k)) count(kind)
       })
       if (system === null) {
         const choice = choices.groups.find((one) => one.id === game.group)
@@ -225,7 +233,11 @@ export function importApi(world: World): ImportApi {
           along.add('Arcade BIOS')
           along.add(`${game.title} (World)`)
         }
-        MEDIA.forEach((kind, k) => game.has & (1 << k) && takes(choices, kind) && copy(kind))
+        KINDS.forEach((kind, k) => {
+          if (!(game.has & (1 << k)) || !takes(choices, kind)) return
+          if (k < MEDIA.length) copy(kind as T.MediaType)
+          else count(kind).planned++
+        })
         continue
       }
       if (!wanted) continue
@@ -233,11 +245,18 @@ export function importApi(world: World): ImportApi {
       const known = facts(game, found.vault!, found.verdict === 'another_edition')
       KINDS.forEach((kind, k) => {
         const picture = k < MEDIA.length
-        if (known.diff & (1 << k)) differ.set(kind, differ.get(kind)! + 1)
+        const own = count(kind)
+        if (known.diff & (1 << k)) own.differ++
         if (!takes(choices, kind)) return
+        const bring = () => (picture ? copy(kind as T.MediaType) : void own.planned++)
+        const replace = () => {
+          n.replaced++
+          own.replaced++
+          bring()
+        }
         if (known.gap & (1 << k)) {
-          if (picture) copy(kind as T.MediaType)
-          else n.filledDetails++
+          if (!picture) n.filledDetails++
+          bring()
           return
         }
         if (!(known.diff & (1 << k))) return
@@ -245,18 +264,20 @@ export function importApi(world: World): ImportApi {
         const rule = ruleOf(choices, kind)
         if (rule === 'ask') {
           n.questions++
+          own.questions++
           const answer = answerOf(choices, key, kind, edited)
-          if (!answer) n.unanswered++
-          if (!answer || answer === 'mine') return
-          n.replaced++
-          if (picture) copy(kind as T.MediaType)
+          if (!answer) {
+            n.unanswered++
+            own.unanswered++
+          } else if (answer === 'new') replace()
+          else if (answer === 'both') bring()
         } else if (rule === 'overwrite') {
-          if (edited) n.editsKept++
-          else {
-            n.replaced++
-            if (picture) copy(kind as T.MediaType)
-          }
-        } else if (rule === 'beside' && picture) copy(kind as T.MediaType)
+          if (!edited) return replace()
+          n.editsKept++
+          own.kept++
+          // The chosen picture stays the main one, and the new one comes in beside it.
+          if (picture) bring()
+        } else if (rule === 'beside' && picture) bring()
       })
     }
 
@@ -350,7 +371,7 @@ export function importApi(world: World): ImportApi {
         games: list.games.length,
         chosen: list.games.filter((id) => taken.has(id)).length,
       })),
-      kinds: [...differ].map(([kind, count]) => ({ kind, differ: count })),
+      kinds: [...kinds.values()],
     }
   }
 

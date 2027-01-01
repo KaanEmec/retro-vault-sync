@@ -279,7 +279,7 @@ pub struct ImportPlan {
     pub not_in_vault: usize,
     pub along: Vec<String>,
     pub lists: Vec<engine_import::plan::PlannedList>,
-    pub kinds: Vec<KindDiffers>,
+    pub kinds: Vec<KindPlan>,
 }
 
 #[derive(Debug, Serialize)]
@@ -291,9 +291,10 @@ pub struct ImportGroup {
 }
 
 #[derive(Debug, Serialize)]
-pub struct KindDiffers {
+pub struct KindPlan {
     pub kind: &'static str,
-    pub differ: usize,
+    #[serde(flatten)]
+    pub count: engine_import::plan::KindCount,
 }
 
 #[derive(Debug, Serialize)]
@@ -626,8 +627,8 @@ fn plan(
         lists: plan.lists,
         kinds: plan
             .kinds
-            .iter()
-            .map(|count| KindDiffers { kind: kind_name(count.kind), differ: count.differ })
+            .into_iter()
+            .map(|(kind, count)| KindPlan { kind: kind_name(kind), count })
             .collect(),
     })
 }

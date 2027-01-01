@@ -3,6 +3,7 @@
 
 use super::again::Compared;
 use super::enrich::{Effects, Kind, Limit, Look, Overwrite, Rule, Settle, beside_only, is_counter};
+use super::layout::given;
 use super::match_certainty::{self, Candidate, Verdict, takes_from_another_edition};
 use super::selection::{self, Status, Take};
 use super::source::{FoundGame, FoundMedia, Group, Request, Source, SourceFile};
@@ -179,7 +180,7 @@ pub struct ImportPlan {
     pub effects: Effects,
     /// Every kind that the taken games have, with the number of games of the vault where it
     /// differs. For the rule of each kind.
-    pub kinds: Vec<KindCount>,
+    pub kinds: Vec<(Kind, KindCount)>,
     pub lists: Vec<PlannedList>,
     /// Files whose copy in the vault is missing or changed. They are put back.
     pub restored: Vec<PathBuf>,
@@ -241,10 +242,23 @@ pub struct PlannedGroup {
     pub question: bool,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+/// What the import does with one kind of media or one detail, as the choices stand.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct KindCount {
-    pub kind: Kind,
+    /// Games of the vault that have it otherwise than the source, whatever the rule.
     pub differ: usize,
+    /// The media files or values that come in, also those of new games. One that only waits for
+    /// an answer doesn't count.
+    pub planned: usize,
+    /// The size of the planned media files themselves. A drive may need more for them.
+    pub bytes: u64,
+    /// Games whose value or main file changes.
+    pub replaced: usize,
+    /// Personal edits and chosen main files that stay although the rule says Overwrite.
+    pub kept: usize,
+    /// Differences under the rule Ask, and those of them without an answer.
+    pub questions: usize,
+    pub unanswered: usize,
 }
 
 /// Favourites or a custom collection of the source.
@@ -380,8 +394,18 @@ pub fn plan(source: &Source, choices: &Choices, goal: &Goal) -> Result<ImportPla
     };
 
     let mut brings_details = false;
-    let mut media_kinds: BTreeMap<MediaType, usize> = BTreeMap::new();
-    let mut detail_kinds: BTreeMap<Field, usize> = BTreeMap::new();
+    let mut kinds: BTreeMap<Kind, KindCount> = BTreeMap::new();
+    // A file counts once, however many games get it.
+    let mut planned_media = HashSet::new();
+    let mut count_planned = |kinds: &mut BTreeMap<Kind, KindCount>, file, kind| {
+        let SourceFile { path, size, .. }: &SourceFile = file;
+        let is_held = goal.compared.is_some_and(|known| known.files.contains(path));
+        if choices.takes(kind) && !is_held && planned_media.insert(path.as_os_str()) {
+            let count = kinds.entry(Kind::Media(kind)).or_default();
+            count.planned += 1;
+            count.bytes += size;
+        }
+    };
     let answers = choices.overwrite.answers();
     for (index, game) in source.games.iter().enumerate() {
         let known = goal.compared.map(|compared| &compared.games[index]);
@@ -455,11 +479,13 @@ pub fn plan(source: &Source, choices: &Choices, goal: &Goal) -> Result<ImportPla
         };
         let fields = || game.entries.iter().flat_map(|entry| entry.fields.keys().copied());
         for field in fields().filter(|field| !is_counter(*field)) {
-            detail_kinds.entry(field).or_default();
+            kinds.entry(Kind::Detail(field)).or_default();
         }
         for picture in &game.media {
-            media_kinds.entry(choices.kind(source, picture)).or_default();
+            kinds.entry(Kind::Media(choices.kind(source, picture))).or_default();
         }
+        // Pictures that come along only to be asked about.
+        let mut asked = HashSet::new();
         if is_known {
             let gives = |field: Field, same: bool| same || takes_from_another_edition(field);
             let (looks, is_other_edition): (Cow<[(Field, Look)]>, bool) = match (compared, accepted)
@@ -477,22 +503,37 @@ pub fn plan(source: &Source, choices: &Choices, goal: &Goal) -> Result<ImportPla
             };
             for (field, look) in looks.iter() {
                 if matches!(look, Look::Differs { .. }) && !is_counter(*field) {
-                    *detail_kinds.entry(*field).or_default() += 1;
+                    kinds.entry(Kind::Detail(*field)).or_default().differ += 1;
                 }
             }
             let effects = &mut plan.effects;
-            brings_details |= settle.count_details(&looks, is_other_edition, effects);
+            brings_details |= settle.count_details(&looks, is_other_edition, effects, &mut kinds);
             let mut seen = HashSet::new();
             for picture in &game.media {
                 let kind = choices.kind(source, picture);
                 let had = had.and_then(|had| had.get(&kind)).copied().unwrap_or_default();
                 let is_held = goal.compared.is_some_and(|c| c.files.contains(&picture.file.path));
-                if had.any && !is_held && seen.insert(kind) {
+                if !had.any || is_held {
+                    continue;
+                }
+                let is_first = seen.insert(kind);
+                if is_first || settle.asks_media(kind, had) {
                     // One that only comes beside differs from nothing.
                     let beside = beside_only(picture, had);
-                    *media_kinds.entry(kind).or_default() += usize::from(!beside);
-                    settle.count_media(kind, had, beside, effects);
+                    if is_first {
+                        let count = kinds.entry(Kind::Media(kind)).or_default();
+                        count.differ += usize::from(!beside);
+                        settle.count_media(kind, had, beside, effects, count);
+                    }
+                    if !beside && settle.asks_media(kind, had) {
+                        asked.insert(&picture.file.path);
+                    }
                 }
+            }
+        } else {
+            let takes = |field: &Field| choices.overwrite.rule(Kind::Detail(*field)) != Rule::Skip;
+            for field in given(game).filter(takes) {
+                kinds.entry(Kind::Detail(field)).or_default().planned += 1;
             }
         }
         group.chosen += counts;
@@ -524,6 +565,9 @@ pub fn plan(source: &Source, choices: &Choices, goal: &Goal) -> Result<ImportPla
             if seen_media.insert(picture.file.path.as_os_str()) {
                 add_media(&picture.file, kind);
             }
+            if !asked.contains(&picture.file.path) {
+                count_planned(&mut kinds, &picture.file, kind);
+            }
         }
     }
     for loose in &source.loose {
@@ -546,6 +590,10 @@ pub fn plan(source: &Source, choices: &Choices, goal: &Goal) -> Result<ImportPla
             }
         }
         plan.loose.push(comes);
+        // Without a game it waits in Needs attention.
+        if comes && owners.is_some() {
+            count_planned(&mut kinds, &loose.file, kind);
+        }
         if choices.takes(kind) && comes {
             note_lost(path);
         }
@@ -596,10 +644,9 @@ pub fn plan(source: &Source, choices: &Choices, goal: &Goal) -> Result<ImportPla
         }
     }
 
-    let media_kinds = media_kinds.into_iter().map(|(kind, differ)| (Kind::Media(kind), differ));
-    let detail_kinds = detail_kinds.into_iter().map(|(kind, differ)| (Kind::Detail(kind), differ));
-    let kinds = media_kinds.chain(detail_kinds);
-    plan.kinds = kinds.map(|(kind, differ)| KindCount { kind, differ }).collect();
+    // No rule is offered for how often a game was played.
+    kinds.retain(|kind, _| !matches!(kind, Kind::Detail(field) if is_counter(*field)));
+    plan.kinds = kinds.into_iter().collect();
     plan.restored = restored.into_iter().collect();
     plan.media = media.into_values().collect();
     plan.excluded = excluded(source, &left_out);

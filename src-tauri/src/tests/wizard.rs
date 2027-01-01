@@ -4,7 +4,8 @@
 use super::shapes::check;
 use super::*;
 use crate::import::{
-    ImportLimit, KindRule, Route, RuleForAll, plan_import, scan_source, start_import,
+    CompareAnswer, ImportLimit, ImportPlan, KindRule, Route, RuleForAll, plan_import, scan_source,
+    start_import,
 };
 use crate::library::list_games;
 use crate::pictures::answer;
@@ -248,6 +249,17 @@ fn matches_differences_and_pictures_of_the_source_have_the_shapes_of_the_border(
     let ask = ImportChoices { rule: RuleForAll::Ask, ..plan.choices.clone() };
     let planned = plan_import(&desk.app, plan.scan_id.clone(), ask.clone()).unwrap();
     assert!(planned.questions > 0 && planned.unanswered == planned.questions, "{planned:?}");
+    let covers = |plan: &ImportPlan| {
+        let covers = &plan.kinds.iter().find(|one| one.kind == "cover").unwrap().count;
+        (covers.differ, covers.planned, covers.questions, covers.unanswered)
+    };
+    assert_eq!(covers(&planned), (1, 1, 1, 1), "the new Orbit brings its own, the other waits");
+    let asked: usize = planned.kinds.iter().map(|one| one.count.unanswered).sum();
+    assert_eq!(asked, planned.unanswered);
+    let rest = [("cover".to_string(), CompareAnswer::Both)].into();
+    let both = ImportChoices { rest, ..ask.clone() };
+    let both = plan_import(&desk.app, plan.scan_id.clone(), both).unwrap();
+    assert_eq!(covers(&both), (1, 2, 1, 0));
     let questions = import_questions(&desk.app, plan.scan_id.clone(), ask).unwrap();
     let question = questions.iter().find(|q| q.kind == "cover").expect("the other cover");
     check("ImportQuestion", question);

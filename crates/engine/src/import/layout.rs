@@ -35,6 +35,17 @@ pub(super) fn details(game: &FoundGame, source: i64) -> (Imported, Imported) {
     )
 }
 
+/// The fields that [`details`] finds in the source. A plan counts them for every new game, so
+/// no value is copied here.
+pub(super) fn given(game: &FoundGame) -> impl Iterator<Item = Field> {
+    let (entry, others) = (&game.entries[0], &game.entries[1..]);
+    let is_favorite = |entry: &SourceEntry| {
+        entry.fields.get(&Field::Favorite).is_some_and(|value| value.eq_ignore_ascii_case("true"))
+    };
+    let of_a_disc = !entry.fields.contains_key(&Field::Favorite) && others.iter().any(is_favorite);
+    entry.fields.keys().copied().chain(of_a_disc.then_some(Field::Favorite))
+}
+
 /// A person can mark or start a single disc of a game. That counts for the game. The discs add
 /// up, and after an export the game's own entry holds that sum already, so the larger one counts.
 fn add_play_of_discs(fields: &mut Fields, game: &FoundGame) {

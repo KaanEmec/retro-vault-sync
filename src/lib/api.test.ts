@@ -2,7 +2,8 @@ import { emit } from '@tauri-apps/api/event'
 import { clearMocks, mockIPC, mockWindows } from '@tauri-apps/api/mocks'
 import { api } from './api'
 import { createMock } from './mock'
-import type { Alternative, ApiError } from './types'
+import { text } from './text'
+import type { Alternative, ApiError, ImportChoices, ImportRule } from './types'
 
 afterEach(() => clearMocks())
 
@@ -111,4 +112,30 @@ test('the invented vault chooses and removes alternatives, and Undo brings one b
   expect((await api.alternatives(2, cover))[1]!.current).toBe(true)
   await api.undoChange()
   expect((await api.alternatives(2, cover))[0]!.current).toBe(true)
+})
+
+test('the invented import counts each kind as the engine does', async () => {
+  const { api } = createMock()
+  const scan = await api.scanSource({ path: '/Volumes/BIG CARD', mediaPath: null })
+  const plan = (rule: ImportRule, rest: ImportChoices['rest'] = {}) =>
+    api.planImport(scan.scanId, { ...scan.choices, rule, rest })
+  for (const rule of ['fill', 'overwrite', 'ask'] as const) {
+    const { kinds, ...all } = await plan(rule)
+    const sum = (key: 'planned' | 'bytes' | 'replaced' | 'kept' | 'questions' | 'unanswered') =>
+      kinds.reduce((total, kind) => total + kind[key], 0)
+    const files = all.media.reduce((total, one) => total + one.files, 0)
+    const details = kinds.filter((one) => !(one.kind in text.media))
+    expect(sum('planned') - details.reduce((total, one) => total + one.planned, 0)).toBe(files)
+    expect(sum('bytes')).toBe(all.media.reduce((total, one) => total + one.bytes, 0))
+    expect([sum('replaced'), sum('kept')]).toEqual([all.replaced, all.editsKept])
+    expect([sum('questions'), sum('unanswered')]).toEqual([all.questions, all.unanswered])
+  }
+  const cover = async (...given: Parameters<typeof plan>) =>
+    (await plan(...given)).kinds.find((one) => one.kind === 'cover')!
+  const asked = await cover('ask')
+  const both = await cover('ask', { cover: 'both' })
+  expect(asked.unanswered).toBeGreaterThan(0)
+  // Keep both brings the new cover in and changes no main one.
+  expect(both.planned).toBe(asked.planned + asked.unanswered - both.unanswered)
+  expect(both.replaced).toBe(0)
 })

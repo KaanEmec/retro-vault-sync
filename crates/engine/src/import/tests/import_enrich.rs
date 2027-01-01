@@ -1,6 +1,8 @@
 //! Media and details for games that the vault has: the route without new games, the rules,
 //! Compare, personal edits and Undo of the whole import.
 
+mod kind_counts;
+
 use super::*;
 use crate::catalog::edits::Edit;
 use crate::catalog::questions::{Proposal, QuestionState};
@@ -439,7 +441,7 @@ fn asked_differences_stand_side_by_side_and_one_answer_settles_the_rest_of_a_kin
     let plan = planned(&source, &choices, Some(&vault));
     let effects = Effects { replaced: 4, questions: 6, unanswered: 1, ..Effects::default() };
     assert_eq!(plan.effects, effects, "titles and covers of Comet and Moon");
-    let kinds: Vec<_> = plan.kinds.iter().map(|count| (count.kind, count.differ)).collect();
+    let kinds: Vec<_> = plan.kinds.iter().map(|(kind, count)| (*kind, count.differ)).collect();
     assert_eq!(kinds, [(cover, 3), (Kind::Detail(Field::Title), 3)]);
     let report = start(&vault, &source, &choices, &()).unwrap();
 
