@@ -2,7 +2,7 @@ use super::edits::Edit;
 use super::files::{FileHash, FileKind, NewFile, Status};
 use super::matches::Match;
 use super::operations::{OperationKind, OperationState, Reached, StopReason, Stopped};
-use super::releases::{NewPart, NewRelease, Role};
+use super::releases::{NewMedia, NewPart, NewRelease, Role};
 use super::system::{SettingsUse, SystemGroup, SystemUse};
 use super::*;
 use crate::drive::Volume;
@@ -270,6 +270,62 @@ fn a_source_from_before_choices_were_remembered_remembers_them_after_migrating()
     assert_eq!(catalog.remembered_choices(source).unwrap(), remembered);
 }
 
+/// Version 1.0 had the first two steps of the catalog.
+#[test]
+fn a_vault_from_1_0_keeps_every_game_edit_and_link() {
+    let catalog = Catalog::prepare(Connection::open_in_memory().unwrap()).unwrap();
+    catalog.migrate_with(&MIGRATIONS[..2]).unwrap();
+    let file = |kind, path: &str| listed_file(&catalog, kind, path, 1);
+    let source = catalog.add_source("es-de", None, "/games").unwrap();
+    let mut comet = game("snes", "Comet");
+    comet.details = details(Some(source), &[(Field::Title, "Comet"), (Field::Genre, "Racing")]);
+    comet.parts = vec![
+        part("Comet (Disc 1).chd", file(FileKind::Rom, "games/snes/a.chd"), Role::Disc),
+        part("Comet (Disc 2).chd", file(FileKind::Rom, "games/snes/b.chd"), Role::Disc),
+    ];
+    let cover = media(file(FileKind::Media, "media/a.png"), MediaType::Cover);
+    comet.media = vec![NewMedia { source: Some(source), ..cover }];
+    let comet = catalog.add_release(&comet).unwrap();
+    let orbit = catalog.add_release(&game("gba", "Orbit")).unwrap();
+    catalog.edit(&[comet], Field::Title, &Edit::Set("Comet, mine".into())).unwrap();
+    catalog.edit(&[orbit], Field::Favorite, &Edit::Set("true".into())).unwrap();
+    catalog.tag(&[comet, orbit], "Weekend", true).unwrap();
+    let bios = file(FileKind::Bios, "bios/psx/start.bin");
+    let use_ = SystemUse {
+        system: "psx".into(),
+        emulator: String::new(),
+        group: SystemGroup::Bios,
+        name: "start.bin".into(),
+    };
+    catalog.add_system_use(bios, &use_).unwrap();
+    catalog.execute("INSERT INTO games DEFAULT VALUES", []).unwrap();
+    catalog.start_operation(OperationKind::Import, "/cards/one", "es-de", &"plan").unwrap();
+
+    let names = |sql: &str| -> Vec<String> { catalog.rows(sql, [], |r| r.get(0)).unwrap() };
+    let tables = names(
+        "SELECT name FROM sqlite_schema WHERE type = 'table' AND sql NOT LIKE '%VIRTUAL%'
+         AND name NOT LIKE 'search%' AND name NOT LIKE 'sqlite%' ORDER BY name",
+    );
+    // Each table with the columns that it has now, as JSON.
+    let selects: Vec<String> = tables
+        .iter()
+        .map(|table| {
+            let columns = names(&format!("SELECT name FROM pragma_table_info('{table}')"));
+            format!("SELECT json_array('{table}', {0}) FROM {table} ORDER BY 1", columns.join(", "))
+        })
+        .collect();
+    let all = || selects.iter().flat_map(|sql| names(sql)).collect::<Vec<_>>();
+    let before = all();
+    let has = |table: &str| before.iter().any(|row| row.starts_with(&format!("[\"{table}\"")));
+    for table in ["releases", "release_fields", "release_files", "media", "release_tags"] {
+        assert!(has(table), "{table} is empty");
+    }
+    catalog.migrate().unwrap();
+    assert_eq!(all(), before);
+    let games = catalog.releases(&[comet, orbit]).unwrap();
+    assert_eq!((games[0].title(), games[0].media.len()), ("Comet, mine", 1));
+}
+
 #[test]
 fn a_failed_migration_step_keeps_the_old_schema() {
     let catalog = Catalog::in_memory().unwrap();
@@ -391,7 +447,6 @@ fn a_finished_change_is_on_the_drive() {
 mod import_enrich {
     use super::*;
     use crate::catalog::edits::FieldValue;
-    use crate::catalog::releases::NewMedia;
     use crate::catalog::undo::ImportChanges;
 
     #[test]
