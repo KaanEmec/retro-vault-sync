@@ -30,6 +30,10 @@ pub const NAME_MATCH: &str = "online-name-match";
 /// makes the value the person's own, and the one that came in stays underneath.
 pub const DESTINATION_CHANGE: &str = "destination-change";
 
+/// The group of titles that an arcade list has for the set of a game with another title (D-140).
+/// A yes makes the title the person's own, as with [`DESTINATION_CHANGE`].
+pub const ARCADE_TITLE: &str = "arcade-title";
+
 /// Whether a group is [`NAME_MATCH`], or one of its parts, such as `online-name-match:snes`
 /// for what can be answered together for a console.
 pub fn is_name_match(group: &str) -> bool {
@@ -146,11 +150,15 @@ impl Catalog {
     }
 
     /// Questions in one state, group by group, for Needs attention: without those of
-    /// [`DATABASE_UPDATE`].
+    /// [`DATABASE_UPDATE`], and of [`ARCADE_TITLE`] once the person wrote or cleared the title.
     pub fn questions(&self, state: QuestionState) -> Result<Vec<Question>> {
         self.rows(
-            "SELECT * FROM questions WHERE state = ?1 AND grp != ?2 ORDER BY grp, id",
-            [state.as_str(), DATABASE_UPDATE],
+            "SELECT * FROM questions q WHERE state = ?1 AND grp != ?2
+               AND NOT (grp = ?3 AND EXISTS (SELECT 1 FROM release_fields v
+                 WHERE v.release_id = q.release_id AND v.field = 'title'
+                   AND (v.edited IS NOT NULL OR v.cleared)))
+             ORDER BY grp, id",
+            [state.as_str(), DATABASE_UPDATE, ARCADE_TITLE],
             question,
         )
     }
@@ -330,8 +338,13 @@ impl Catalog {
                 before.fields.push((release, *field, current));
                 self.put_field(release, *field, &value)
             }
-            Proposal::Field { field, value, .. } if question.group == DESTINATION_CHANGE => {
+            Proposal::Field { field, value, .. }
+                if [DESTINATION_CHANGE, ARCADE_TITLE].contains(&question.group.as_str()) =>
+            {
                 let current = self.field(release, *field)?;
+                if question.group == ARCADE_TITLE && current.is_personal() {
+                    return Ok(());
+                }
                 let value =
                     FieldValue { edited: Some(value.clone()), cleared: false, ..current.clone() };
                 before.fields.push((release, *field, current));

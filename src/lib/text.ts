@@ -1974,12 +1974,15 @@ export const text = {
     nothing: 'Choose a system for at least one list.',
     fill: 'Fill in empty details',
     fillText:
-      'Genre, year, players, developer, publisher and series of every game, where a database knows them. Details from your libraries, your edits and details you cleared stay as they are.',
+      'Genre, year, players, developer, publisher, series and version of every game, where a database knows them, and the title of arcade games that have none. Details from your libraries, your edits and details you cleared stay as they are.',
     filling: 'Filling in details…',
-    filled: (details: number, games: number) =>
-      details
-        ? `Filled in ${count(details, 'detail')} of ${count(games, 'game')}.`
-        : 'No database knows more about the games.',
+    filled: (details: number, games: number, titles: number) =>
+      [
+        details && `Filled in ${count(details, 'detail')} of ${count(games, 'game')}.`,
+        titles && `${count(titles, 'other title')} for arcade games in Needs attention.`,
+      ]
+        .filter(Boolean)
+        .join(' ') || 'No database knows more about the games.',
     unfilled: 'The filled-in details were taken out again.',
     fillNow: 'Fill in details',
     knows: (name: string, games: number) =>
@@ -2008,6 +2011,8 @@ export const text = {
         players: 'players',
         genre: 'genres',
         series: 'series',
+        title: 'titles',
+        revision: 'versions',
       }
       const details = given.flatMap((field) => words[field] ?? [])
       return `Gives ${list([...new Set([...(games ? ['names', 'checksums'] : []), ...details])])}`

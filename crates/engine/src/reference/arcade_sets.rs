@@ -58,7 +58,7 @@ pub(super) fn write(db: &Connection, list: i64, dat: &Dat) -> rusqlite::Result<(
 }
 
 /// The game lists for arcade sets in a database with details: id, name and version.
-fn lists(db: &Connection) -> rusqlite::Result<Vec<(i64, String, String)>> {
+pub(super) fn lists(db: &Connection) -> rusqlite::Result<Vec<(i64, String, String)>> {
     let mut query = db.prepare_cached("SELECT id, name, version, system FROM lists ORDER BY id")?;
     let rows = query.query_map([], |r| {
         let system: Option<String> = r.get(3)?;

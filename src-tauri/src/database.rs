@@ -535,6 +535,8 @@ pub fn add_database_file(
 pub struct FilledDetails {
     pub games: usize,
     pub details: usize,
+    /// Titles of arcade lists that now wait in Needs attention.
+    pub titles: usize,
     /// What `undo_fill` takes back, while nothing else changed since.
     pub change: Option<i64>,
 }
@@ -556,8 +558,14 @@ pub fn fill_details(app: &Arc<App>) -> Result<FilledDetails> {
     })?;
     app.library_changed();
     let last = app.read(|vault| Ok(vault.catalog.last_change()?))?;
-    let change = last.filter(|last| filled.fields > 0 && last.action == "database_details");
-    Ok(FilledDetails { games: filled.games, details: filled.fields, change: change.map(|c| c.id) })
+    let change =
+        last.filter(|last| filled.fields + filled.titles > 0 && last.action == "database_details");
+    Ok(FilledDetails {
+        games: filled.games,
+        details: filled.fields,
+        titles: filled.titles,
+        change: change.map(|c| c.id),
+    })
 }
 
 /// Takes back one run of Fill in details, and nothing else: a newer change refuses it.

@@ -171,7 +171,8 @@ fn empty_details_are_filled_from_a_database_named_in_the_details_and_undone_as_o
 
     let filled = fill_details(&desk.app).unwrap();
     let change = filled.change.expect("the run can be undone");
-    assert_eq!(filled, FilledDetails { games: 1, details: 2, change: Some(change) });
+    assert_eq!(filled, FilledDetails { games: 1, details: 2, titles: 0, change: Some(change) });
+    super::shapes::check("FilledDetails", &filled);
     let query = GameQuery { text: "Kite".into(), ..every_game() };
     let kite = list_games(&desk.app, query, 0, 1).unwrap().rows[0].id;
     let details = game_details(&desk.app, kite).unwrap();
@@ -189,7 +190,7 @@ fn empty_details_are_filled_from_a_database_named_in_the_details_and_undone_as_o
     assert_eq!((last.action, last.games), ("details", 1));
     // A second run fills nothing and can't be undone; the first one still can.
     let again = fill_details(&desk.app).unwrap();
-    assert_eq!(again, FilledDetails { games: 0, details: 0, change: None });
+    assert_eq!(again, FilledDetails { games: 0, details: 0, titles: 0, change: None });
     undo_fill(&desk.app, change).unwrap();
     let details = game_details(&desk.app, kite).unwrap();
     let genre = details.fields.iter().find(|value| value.field == Field::Genre).unwrap();

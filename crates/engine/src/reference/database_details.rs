@@ -1,17 +1,18 @@
 //! Fills empty details of the games from the game databases: genre, year, players, developer,
-//! publisher and series. A game is found by the entry it was recognised as, and an arcade game
-//! by its set name, which is the same in every arcade list. A file name alone never fills a
-//! detail: the game may be another than its name says. Only empty fields are filled: a value of an
-//! imported library, an edit and a field that the person cleared all stay. Where databases
-//! differ, the first one in the order of [`Reference`] gives the value and the others are kept.
+//! publisher, series and version, and the title of arcade games that have none. A game is found
+//! by the entry it was recognised as, and an arcade game by its set name, which is the same in
+//! every arcade list. A file name alone fills nothing but the version, see [`versions`]: the game
+//! may be another than its name says. Only empty fields are filled: a value of an imported
+//! library, an edit and a field that the person cleared all stay. Where databases differ, the
+//! first one in the order of [`Reference`] gives the value and the others are kept.
 
 use std::collections::BTreeMap;
 
 use formats::arcade::has_sets;
 use formats::model::Field;
-use formats::paths::file_stem;
 
-use super::Reference;
+use super::arcade_sets::DESCRIPTION;
+use super::{Reference, versions};
 use crate::Result;
 use crate::catalog::Catalog;
 use crate::catalog::database_details::Found;
@@ -30,19 +31,25 @@ pub const FIELDS: [Field; 6] = [
     Field::Series,
 ];
 
+/// What the description of an arcade set gives.
+pub const OF_SETS: [Field; 2] = [Field::Title, Field::Revision];
+
 /// What one run filled.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Filled {
     pub games: usize,
     pub fields: usize,
+    /// Titles of arcade lists that now wait as questions, because the games have others.
+    pub titles: usize,
 }
 
 /// Fills the empty details of every game, as one change that Undo takes back. Nothing is
 /// written before the databases were read for all games, so a stopped run fills nothing.
 pub fn fill(catalog: &Catalog, reference: &Reference, progress: &dyn Progress) -> Result<Filled> {
     let found = find(catalog, reference, None, progress)?;
-    let (games, fields) = catalog.fill_from_databases(&found)?;
-    Ok(Filled { games, fields })
+    let titles = versions::other_titles(catalog, reference, progress)?;
+    let (games, fields, titles) = catalog.fill_from_databases(&found, &titles)?;
+    Ok(Filled { games, fields, titles })
 }
 
 /// What the databases say of the empty details of the games, or only of `only`.
@@ -52,7 +59,7 @@ pub fn find(
     only: Option<&[i64]>,
     progress: &dyn Progress,
 ) -> Result<Vec<Found>> {
-    let mut games = catalog.unfilled(&FIELDS)?;
+    let mut games = catalog.unfilled(&[&FIELDS[..], &OF_SETS].concat())?;
     if let Some(only) = only {
         let only: std::collections::HashSet<&i64> = only.iter().collect();
         games.retain(|game| only.contains(&game.release));
@@ -63,18 +70,29 @@ pub fn find(
             progress.check()?;
             progress.report("details", index as u64, games.len() as u64, "");
         }
-        let name = match has_sets(&game.system) {
-            true => Some(file_stem(&game.file)),
-            false => game.entry.as_deref(),
+        let is_set = has_sets(&game.system);
+        let name = match is_set {
+            true => Some(versions::set_of(&game.file)),
+            false => game.recognised.as_ref().map(|known| known.entry.clone()),
         };
-        let Some(name) = name else { continue };
         let mut values: BTreeMap<Field, Vec<(String, String)>> = BTreeMap::new();
-        for detail in reference.details(&game.system, &[name])? {
-            if let Some((field, value)) = value_of(&detail.key, &detail.value)
-                && game.empty.contains(&field)
+        let details = name.map(|name| reference.details(&game.system, &[&name])).transpose()?;
+        for detail in details.into_iter().flatten() {
+            let given = match is_set && detail.key == DESCRIPTION {
+                true => versions::of_set(&detail.value),
+                false => value_of(&detail.key, &detail.value).into_iter().collect(),
+            };
+            for (field, value) in given.into_iter().filter(|(field, _)| game.empty.contains(field))
             {
-                values.entry(field).or_default().push((detail.database, value));
+                values.entry(field).or_default().push((detail.database.clone(), value));
             }
+        }
+        if is_set && let Some(given) = values.get_mut(&Field::Revision) {
+            if versions::is_another_set(catalog, reference, game)? {
+                given.iter_mut().for_each(|(_, version)| version.push_str(", by file name"));
+            }
+        } else if !is_set && game.empty.contains(&Field::Revision) {
+            values.extend(versions::of_game(game).map(|found| (Field::Revision, vec![found])));
         }
         let release = game.release;
         if !values.is_empty() {

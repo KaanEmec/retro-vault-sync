@@ -285,6 +285,8 @@ export interface Change {
 export interface FilledDetails {
   games: number
   details: number
+  /** Titles of arcade lists that now wait in Needs attention, because the games have others. */
+  titles: number
   /** What `undoFill` takes back, `null` when the run filled nothing. */
   change: number | null
 }

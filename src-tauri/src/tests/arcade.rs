@@ -1,6 +1,7 @@
 use super::copying::everything;
 use super::*;
 use crate::arcade::choose_arcade_list;
+use crate::attention::{Answer, answer_questions, attention};
 use crate::database::{
     DatabaseKnown, add_database_file, database_known, databases, fill_details, read_database_file,
     undo_fill,
@@ -117,6 +118,7 @@ fn a_list_added_as_a_database_knows_the_arcade_games_that_are_there() {
     assert_eq!((known, orbit.recognised.unwrap().lacks), (Some(ArcadeSet::Content), None));
     let (known, japan) = set("orbitkj");
     assert_eq!(known, Some(ArcadeSet::Name));
+    let japan_id = japan.id;
     let japan = japan.recognised.unwrap();
     assert_eq!((japan.by.as_str(), japan.verified), ("name", false));
     let lacks = japan.lacks.as_ref().unwrap();
@@ -132,19 +134,54 @@ fn a_list_added_as_a_database_knows_the_arcade_games_that_are_there() {
     // Settings says what the database knows. Only the person's press fills anything.
     let all = databases(&desk.app).unwrap();
     super::shapes::check("Database", &all[0]);
-    assert_eq!((&all[0].fields[..], all[0].read_again), (&[Field::ReleaseDate][..], false));
+    let given = [Field::ReleaseDate, Field::Title, Field::Revision];
+    assert_eq!((&all[0].fields[..], all[0].read_again), (&given[..], false));
     let known = database_known(&desk.app, id).unwrap();
     super::shapes::check("DatabaseKnown", &known);
-    assert_eq!(known, DatabaseKnown { games: 2, by_name: 1, details: 2, unfilled: 2 });
+    assert_eq!(known, DatabaseKnown { games: 2, by_name: 1, details: 6, unfilled: 2 });
     let filled = || {
-        let details = set("orbitkj").1;
-        details.fields.iter().any(|f| f.field == Field::ReleaseDate && f.value.is_some())
+        let details = game_details(&desk.app, japan_id).unwrap();
+        let value = |field| details.fields.iter().find(|f| f.field == field)?.value.clone();
+        [Field::ReleaseDate, Field::Title, Field::Revision].iter().all(|f| value(*f).is_some())
     };
     assert!(!filled());
     let change = fill_details(&desk.app).unwrap().change.unwrap();
     assert!(filled());
     undo_fill(&desk.app, change).unwrap();
     assert!(!filled());
+}
+
+/// A library calls the set Orbit Jump. Filling offers the list's title, and nothing changes before
+/// the person's yes.
+#[test]
+fn a_title_of_an_arcade_list_waits_in_needs_attention() {
+    let desk = Desk::new();
+    let list = arcade(&desk);
+    let named =
+        b"<gameList><game><path>./orbitk.zip</path><name>Orbit Jump</name></game></gameList>";
+    fixtures::write(&desk.path("source"), "ES-DE/gamelists/arcade/gamelist.xml", named);
+    desk.import("source", Some("vault"));
+    let text = fs::read_to_string(&list).unwrap();
+    fs::write(&list, text.replace("Invented", "FinalBurn Neo - Arcade Games")).unwrap();
+    read_database_file(&desk.app, list).unwrap();
+    add_database_file(&desk.app, BTreeMap::new(), None).unwrap();
+    desk.wait(|| !desk.app.hashing.is_running());
+    let filled = fill_details(&desk.app).unwrap();
+    assert_eq!((filled.details, filled.titles), (1, 1));
+
+    let group = || {
+        let groups = attention(&desk.app, false).unwrap().questions;
+        groups.into_iter().find(|group| group.id == "arcade-title")
+    };
+    let question = group().unwrap().questions.remove(0);
+    super::shapes::check("Question", &question);
+    let current = question.current.as_ref().unwrap().text.as_str();
+    assert_eq!((question.kind, current), ("field", "Orbit Jump"));
+    assert_eq!(question.incoming.text, "Orbit Kite");
+    answer_questions(&desk.app, vec![question.id], Answer::Accept, None).unwrap();
+    assert!(group().is_none());
+    let games = crate::library::list_games(&desk.app, every_game(), 0, 9).unwrap().rows;
+    assert!(games.iter().any(|game| game.title == "Orbit Kite"));
 }
 
 #[test]

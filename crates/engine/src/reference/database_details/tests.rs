@@ -113,7 +113,7 @@ fn a_console_game_gets_every_detail_of_the_entry_it_was_recognised_as() {
     recognised(&vault, other, "Orbit Kite (USA)");
 
     let filled = fill(&vault.catalog, &reference(dir.path()), &()).unwrap();
-    assert_eq!(filled, Filled { games: 1, fields: 6 });
+    assert_eq!(filled, Filled { games: 1, fields: 6, titles: 0 });
     let all = some(&["Shoot'em Up", "1991", "1-2", "Nobody", "Somebody", "Orbit"]);
     assert_eq!(all_shown(&vault, kite), all);
     assert_eq!(all_shown(&vault, racer), some(&["", "", "", "", "", ""]));
@@ -226,7 +226,7 @@ fn an_imported_value_an_edit_and_a_cleared_field_stay_as_they_are() {
     catalog.edit(&[game], Field::Series, &Edit::Set("Mine".into())).unwrap();
 
     let filled = fill(catalog, &reference(dir.path()), &()).unwrap();
-    assert_eq!(filled, Filled { games: 1, fields: 2 });
+    assert_eq!(filled, Filled { games: 1, fields: 2, titles: 0 });
     let expected = some(&["Racing", "1991", "1-2", "My Studio", "", "Mine"]);
     assert_eq!(all_shown(&vault, game), expected);
     let cleared = catalog.field(game, Field::Publisher).unwrap();
@@ -259,7 +259,7 @@ fn undo_empties_exactly_the_fields_that_the_run_filled() {
         .collect();
 
     let filled = fill(catalog, &reference(dir.path()), &()).unwrap();
-    assert_eq!(filled, Filled { games: 2, fields: 10 });
+    assert_eq!(filled, Filled { games: 2, fields: 10, titles: 0 });
     // The list and search show the genre at once.
     let racing = || {
         let filter = Filter { text: "racing".into(), ..Filter::default() };
@@ -313,7 +313,7 @@ fn an_arcade_game_gets_its_genre_and_players_by_set_name() {
     let console = add_game(&vault, "snes", "orbitk.sfc");
 
     let filled = fill(&vault.catalog, &reference(dir.path()), &()).unwrap();
-    assert_eq!(filled, Filled { games: 2, fields: 6 });
+    assert_eq!(filled, Filled { games: 2, fields: 8, titles: 2 });
     assert_eq!(
         all_shown(&vault, kite),
         some(&["Shooter / Flying", "1991", "1-2", "Nobody", "", ""])
@@ -391,4 +391,27 @@ fn a_stopped_run_fills_nothing() {
     assert!(fill(&vault.catalog, &reference(dir.path()), &Stopped).is_err());
     assert_eq!(all_shown(&vault, game), some(&["", "", "", "", "", ""]));
     assert_eq!(vault.catalog.last_change().unwrap(), None);
+}
+
+#[test]
+fn a_console_game_gets_the_known_words_of_its_entry_or_else_of_its_file_name_as_version() {
+    let (_dir, _vault_dir, vault) = setup();
+    let hack = add_game(&vault, "snes", "Orbit Kite (Hack).sfc");
+    // The entry decides once it is known, and one serial can stand for several revisions.
+    let plain = add_game(&vault, "snes", "Moon Racer (Hack).sfc");
+    recognised(&vault, plain, "Moon Racer (Europe)");
+    let proto = add_game(&vault, "snes", "racer.sfc");
+    recognised(&vault, proto, "Moon Racer (Europe) (Rev 1) (Proto)");
+    let disc = add_game(&vault, "psx", "Star Hopper (USA).cue");
+    recognised(&vault, disc, "Star Hopper (USA) (Rev 1)");
+    let mut by_serial = vault.catalog.matches(&[disc]).unwrap().remove(&disc).unwrap();
+    (by_serial.algo, by_serial.verified) = ("serial".into(), false);
+    vault.catalog.set_match(disc, &by_serial).unwrap();
+
+    let filled = fill(&vault.catalog, &Reference::none(), &()).unwrap();
+    assert_eq!(filled, Filled { games: 2, fields: 2, titles: 0 });
+    let versions = [hack, plain, proto, disc].map(|game| shown(&vault, game, Field::Revision));
+    assert_eq!(versions, [Some("Hack".into()), None, Some("Rev 1, Proto".into()), None]);
+    let from = |game| vault.catalog.database_values(game).unwrap()[&Field::Revision][0].0.clone();
+    assert_eq!([from(hack), from(proto)], ["the file name", "no-intro"]);
 }
