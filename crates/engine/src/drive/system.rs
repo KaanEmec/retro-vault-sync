@@ -124,6 +124,7 @@ mod linux {
     use std::ffi::CString;
     use std::io;
     use std::os::unix::ffi::OsStrExt;
+    use std::os::unix::fs::MetadataExt;
     use std::path::{Path, PathBuf};
 
     const DRIVES: [&str; 11] = [
@@ -208,11 +209,17 @@ mod linux {
     }
 
     pub(in super::super) fn volume_id(drive: &Drive) -> Option<String> {
-        let device = Path::new(&drive.source).canonicalize().ok()?;
+        let device = Path::new(&drive.source).canonicalize().ok();
+        // The table can name a device that isn't there, such as `/dev/root`.
+        let number = std::fs::metadata(&drive.mount).ok().map(|mount| mount.dev());
         let links = std::fs::read_dir("/dev/disk/by-uuid").ok()?;
         links
             .flatten()
-            .find(|link| link.path().canonicalize().is_ok_and(|d| d == device))
+            .find(|link| {
+                let path = link.path();
+                let is_named = device.is_some() && path.canonicalize().ok() == device;
+                is_named || std::fs::metadata(path).is_ok_and(|disk| Some(disk.rdev()) == number)
+            })
             .map(|link| link.file_name().to_string_lossy().into_owned())
     }
 

@@ -664,8 +664,9 @@ impl<'a> Places<'a> {
     /// the first `count` parts of the path are.
     fn near(&self, written: &[&str], count: usize) -> Option<PathBuf> {
         let root = self.found.root.as_path();
-        // A drive letter is no folder name.
-        let first = usize::from(written[0].ends_with(':'));
+        // A drive letter is no folder name, also in `\\?\C:\Games`.
+        let letter = written[..count].iter().rposition(|part| part.ends_with(':'));
+        let first = letter.map_or(0, |at| at + 1);
         let below = |base: &Path, parts: &[&str]| base.join(parts.iter().collect::<PathBuf>());
         (first..=count).find_map(|start| {
             let mut bases = [Some(root), root.parent()].into_iter().flatten();

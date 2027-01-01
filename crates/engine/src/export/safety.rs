@@ -1,6 +1,5 @@
 //! Tests that an export harms nothing: links, other people's files, sources and damaged cards.
 
-#[cfg(unix)]
 use super::What;
 use super::check::{Problem, problem};
 #[cfg(unix)]
@@ -297,9 +296,18 @@ fn export_safety_the_drive_keeps_the_games_before_the_lists_and_all_before_the_e
 
 /// A bad sector looks the same.
 #[cfg(unix)]
-fn refuse_reading(path: &Path) {
+fn refuse_reading(path: &Path) -> fs::File {
     use std::os::unix::fs::PermissionsExt;
+    let file = fs::File::open(path).unwrap();
     fs::set_permissions(path, fs::Permissions::from_mode(0o000)).unwrap();
+    file
+}
+
+/// Nobody else can open the file until the answer is dropped.
+#[cfg(windows)]
+fn refuse_reading(path: &Path) -> fs::File {
+    use std::os::windows::fs::OpenOptionsExt;
+    fs::OpenOptions::new().read(true).share_mode(0).open(path).unwrap()
 }
 
 #[cfg(unix)]
@@ -325,7 +333,6 @@ fn export_safety_a_disc_that_cannot_be_read_there_stops_only_itself() {
 }
 
 /// Every target, because each family reads its lists in another way.
-#[cfg(unix)]
 #[test]
 fn export_safety_a_list_that_cannot_be_read_stays_and_the_other_consoles_go_on() {
     let (dir, vault) = vault();
@@ -343,7 +350,7 @@ fn export_safety_a_list_that_cannot_be_read_stays_and_the_other_consoles_go_on()
             plan.files.iter().filter(|f| f.what == What::List).map(|f| f.path.clone()).collect();
         let Some(bad) = lists.first() else { continue };
         let before = fs::read(card.join(bad)).unwrap();
-        refuse_reading(&card.join(bad));
+        let refused = refuse_reading(&card.join(bad));
         titled(&vault, &format!("Kite {}", target.id));
         let report = export(&vault, &request);
         let skipped: Vec<_> = report.skipped.iter().filter_map(|i| i.path.as_deref()).collect();
@@ -357,8 +364,12 @@ fn export_safety_a_list_that_cannot_be_read_stays_and_the_other_consoles_go_on()
         let mut lists = lists.clone();
         lists.sort();
         assert_eq!(there, lists, "{}: no other list takes its place", target.id);
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(card.join(bad), fs::Permissions::from_mode(0o644)).unwrap();
+        drop(refused);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(card.join(bad), fs::Permissions::from_mode(0o644)).unwrap();
+        }
         assert!(fs::read(card.join(bad)).unwrap() == before, "{}", target.id);
     }
 }
