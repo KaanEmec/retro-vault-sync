@@ -167,7 +167,14 @@ test('a target moves up when somebody has tried it', async () => {
     ])
   const { user, api } = await openExport()
   expect(groups()).toEqual([
-    ['Not tried on a real device yet', 'ES-DE', 'RetroArch', 'MinUI', 'Plain folders', 'RetroFrame'],
+    [
+      'Not tried on a real device yet',
+      'ES-DE',
+      'RetroArch',
+      'MinUI',
+      'Plain folders',
+      'RetroFrame',
+    ],
   ])
   const targets = await api.exportTargets()
   const tried = { version: '20260101', device: 'Test Handheld', date: '2026-12-01' }
