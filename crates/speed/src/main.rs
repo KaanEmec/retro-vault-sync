@@ -78,6 +78,8 @@ fn main() -> Result<()> {
     details::work(&vault, folder.path(), &mut results)?;
     drop(vault);
     check_work(&folder.path().join("small"), &mut results)?;
+    // Windows removes no file that is open.
+    drop(reference);
     folder.close()?;
 
     println!("whole run: {} s", started.elapsed().as_secs());
