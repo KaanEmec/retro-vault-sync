@@ -72,6 +72,13 @@ const ofQuestion = (question: Question): Row => ({
   questions: [question],
 })
 
+/** The line with only the artwork of one kind, so that no answer touches what a filter hides. */
+export function narrowed(row: Row, shows: MediaType | null): Row {
+  if (shows === null || row.type !== 'unmatched-media') return row
+  const questions = row.questions.filter((question) => question.shows === shows)
+  return { ...row, questions, shows: [shows], detail: text.media[shows] }
+}
+
 export function rowsOf(data: Attention): Row[] {
   const rows = data.problems.map(ofProblem)
   const unknown = new Map<string, Row>()

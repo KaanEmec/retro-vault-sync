@@ -51,7 +51,9 @@
     <Button kind="plain" onclick={() => onanswer(question.ignored ? 'restore' : 'ignore')}>
       {question.ignored ? t.restore : t.ignore}
     </Button>
-    <Button onclick={() => (needsGame ? ondelete() : onanswer('reject'))}>{group.reject}</Button>
+    {#if !needsGame || !question.ignored}
+      <Button onclick={() => (needsGame ? ondelete() : onanswer('reject'))}>{group.reject}</Button>
+    {/if}
     <Button
       kind="primary"
       icon="check"

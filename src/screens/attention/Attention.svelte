@@ -18,6 +18,7 @@
   import DeleteArtwork from './DeleteArtwork.svelte'
   import {
     itemsOf,
+    narrowed,
     rowsOf,
     sortValue,
     systemOf,
@@ -90,6 +91,7 @@
           (!typed ||
             [...names(row), row.detail].some((part) => part.toLowerCase().includes(typed))),
       )
+      .map((row) => narrowed(row, shows))
       .sort((a, b) => {
         const by = order.compare(value(a), value(b)) * (descending ? -1 : 1)
         return by || order.compare(a.name, b.name)

@@ -248,6 +248,30 @@ test('artwork of games that are not here is deleted at once, after a look at wha
   await waitFor(() => expect(screen.queryByText('kof94')).toBeNull())
 })
 
+test('with a filter for logos only the logos are deleted', async () => {
+  const { user, api } = await openAttention({ arrange: strayPictures })
+  const gone = vi.spyOn(api, 'deleteArtwork')
+  await user.selectOptions(screen.getByLabelText('What it shows'), 'Logo')
+  await user.click(everything())
+  await user.click(button('Delete 1 file'))
+  const dialog = await screen.findByRole('dialog', { name: 'Delete 1 file without a game?' })
+  await waitFor(() => expect(button('Delete', dialog)).toBeEnabled())
+  await user.click(button('Delete', dialog))
+  expect(gone).toHaveBeenCalledWith([2001])
+  await user.selectOptions(screen.getByLabelText('What it shows'), 'Any picture or video')
+  await waitFor(() => expect(names()).toEqual(expect.arrayContaining(['kof94', 'sf2'])))
+})
+
+test('ignored artwork is not offered for deletion before it is asked about again', async () => {
+  const { user, api } = await openAttention({ arrange: strayPictures })
+  await api.answerQuestions([2003], 'ignore')
+  await user.click(screen.getByRole('checkbox', { name: /^Show ignored/ }))
+  await user.click(button('Review', await waitFor(() => line('sf2'))))
+  const dialog = await screen.findByRole('dialog')
+  expect(button('Stop ignoring', dialog)).toBeVisible()
+  expect(within(dialog).queryByRole('button', { name: 'Delete' })).toBeNull()
+})
+
 test('the artwork of one unknown game is deleted from its review', async () => {
   const { user, api } = await openAttention({ arrange: strayPictures })
   const gone = vi.spyOn(api, 'deleteArtwork')
