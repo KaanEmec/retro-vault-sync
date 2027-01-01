@@ -190,6 +190,7 @@
     .lower span {
       position: absolute;
       clip-path: inset(50%);
+      overflow: hidden;
       width: 1px;
       height: 1px;
     }
@@ -204,6 +205,7 @@
     .places > button:nth-child(n + 3) span {
       position: absolute;
       clip-path: inset(50%);
+      overflow: hidden;
       width: 1px;
       height: 1px;
     }
@@ -212,6 +214,7 @@
     .places > button:first-child span {
       position: absolute;
       clip-path: inset(50%);
+      overflow: hidden;
       width: 1px;
       height: 1px;
     }
