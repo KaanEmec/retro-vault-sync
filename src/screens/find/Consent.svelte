@@ -16,7 +16,7 @@
 <Dialog title={onanswer ? find.consentTitle(site.name) : find.whatIsSentLabel(site.name)} {onclose}>
   <p>{find.consentText(site.name)}</p>
   <section>
-    <h3 class="kicker">{find.whatIsSent}</h3>
+    <h3 class="kicker">{find.sent}</h3>
     <ul>
       {#each site.sends as sent (sent)}<li>{find.sends[sent] ?? sent}</li>{/each}
     </ul>

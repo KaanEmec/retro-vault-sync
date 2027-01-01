@@ -2,27 +2,18 @@
   import { api } from '../../lib/api'
   import { app } from '../../lib/app.svelte'
   import { text } from '../../lib/text'
-  import type { ApiError, Credit, Database, NewVersion } from '../../lib/types'
+  import type { ApiError, NewVersion } from '../../lib/types'
   import Button from '../../parts/Button.svelte'
-  import Dialog from '../../parts/Dialog.svelte'
   import Notice from '../../parts/Notice.svelte'
   import Version from '../../parts/Version.svelte'
+  import Logo from '../../shell/Logo.svelte'
+  import Band from './Band.svelte'
+  import Credits from './Credits.svelte'
+  import Line from './Line.svelte'
 
-  let { onclose }: { onclose: () => void } = $props()
-
+  /** Settings › About & logs. */
   const words = text.settings
-  const kinds = ['app', 'data', 'library'] as const
-  let credits = $state.raw<Credit[]>([])
-  api.credits().then(
-    (list) => (credits = list),
-    (error) => app.fail(error),
-  )
-  /** Every database in use, with its version (J25.5). */
-  let databases = $state.raw<Database[]>([])
-  api.databases().then(
-    (list) => (databases = list),
-    (error) => app.fail(error),
-  )
+  let crediting = $state(false)
 
   // Only the button asks GitHub. Nothing is downloaded.
   let checking = $state(false)
@@ -46,13 +37,20 @@
   }
 </script>
 
-<Dialog title={text.common.app} {onclose}>
-  <Version />
-  <p>
-    <Button icon="refresh" disabled={checking} onclick={check}>
-      {checking ? words.checking : words.check}
-    </Button>
-  </p>
+<div class="heading"><h3 tabindex="-1">{words.about}</h3></div>
+<Band>
+  <Logo plain />
+  <div class="version"><Version /> · <span>{words.licence}</span></div>
+</Band>
+<section>
+  <h4>{words.application}</h4>
+  <Line icon="refresh" tone="mint" title={words.version} text={words.versionText}>
+    {#snippet action()}
+      <Button icon="refresh" disabled={checking} onclick={check}>
+        {checking ? words.checking : words.check}
+      </Button>
+    {/snippet}
+  </Line>
   {#if answer?.newer && answer.latest}
     <Notice
       icon="down"
@@ -80,58 +78,28 @@
   {:else if failed}
     <Notice icon="network" tone="warn" role="status" title={failed.title} text={failed.text} />
   {/if}
-  <p>{words.licence}</p>
-  {#each kinds as kind (kind)}
-    {const list = $derived(credits.filter((credit) => credit.kind === kind))}
-    {#if list.length}
-      <h3>{words.credits[kind]}</h3>
-      <ul aria-label={words.credits[kind]}>
-        {#each list as credit, i (i)}
-          <li>
-            <b>{credit.name}</b> <small>{credit.licence}</small>
-            {#if credit.url}<small class="url">{credit.url}</small>{/if}
-          </li>
-        {/each}
-      </ul>
-    {/if}
-  {/each}
-  <h3>{text.gameDatabase.inUse}</h3>
-  {#if databases.length}
-    <ul aria-label={text.gameDatabase.inUse}>
-      {#each databases as database (database.id)}
-        <li>
-          <b>{database.name}</b>
-          <small>{database.version} · {text.gameDatabase.licenceOf(database.licence)}</small>
-          <small class="url">{database.credit}</small>
-        </li>
-      {/each}
-    </ul>
-  {:else}
-    <p>{text.gameDatabase.noneInUse}</p>
-  {/if}
-  <p>{words.logs}</p>
-  {#snippet actions()}
-    <Button icon="doc" onclick={() => api.showLogs().catch((error) => app.fail(error))}>
-      {words.showLogs}
-    </Button>
-  {/snippet}
-</Dialog>
+  <Line icon="doc" title={words.logs} text={words.logsText}>
+    {#snippet action()}
+      <Button icon="folder" onclick={() => api.showLogs().catch((error) => app.fail(error))}>
+        {words.showLogs}
+      </Button>
+    {/snippet}
+  </Line>
+  <Line icon="shield" tone="violet" title={words.creditsTitle} text={words.creditsText}>
+    {#snippet action()}
+      <Button icon="next" onclick={() => (crediting = true)}>{words.viewCredits}</Button>
+    {/snippet}
+  </Line>
+</section>
+{#if crediting}<Credits onclose={() => (crediting = false)} />{/if}
 
 <style>
-  h3 {
-    margin-top: 18px;
-  }
-  ul {
-    list-style: none;
-    margin: 6px 0 14px;
-    padding: 0;
-  }
-  li {
-    padding: 6px 0;
-    border-bottom: 1px solid var(--line);
-  }
-  .url {
-    display: block;
-    user-select: text;
+  .version {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-top: 9px;
+    font-size: 12.5px;
+    color: var(--muted);
   }
 </style>

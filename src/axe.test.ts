@@ -727,27 +727,35 @@ test('activity and settings with their dialogs', async () => {
   await screen.findByRole('region', { name: 'Reports' })
   await expectClean('activity')
   await goTo(user, 'Settings')
-  await screen.findByText('86 GB')
-  await expectClean('settings')
-  await click(user, 'Find better details')
-  await screen.findByRole('button', { name: 'Review better details' })
-  await expectClean('better details were found')
-  for (const name of [
-    'Restore catalog backup',
-    'Move or back up the vault',
-    'Rebuild search and thumbnails',
-    'Save game details',
-    'About and logs',
+  await screen.findByText('86 GB available')
+  for (const [page, ...names] of [
+    ['Vault', 'View backups', 'View steps'],
+    ['Online sources', 'What libretro thumbnails is sent', 'Allow libretro thumbnails'],
+    ['Appearance'],
+    ['Maintenance', 'Rebuild…', 'Export JSON…'],
+    ['About & logs', 'View credits'],
   ]) {
-    await click(user, new RegExp(`^${name}`))
-    await dialog()
-    await expectClean(name)
-    await closeDialog(user)
+    await click(user, page!)
+    await screen.findByRole('heading', { name: page!, level: 3 })
+    if (names[0]) await screen.findByRole('button', { name: names[0] })
+    await expectClean(page!)
+    for (const name of names) {
+      await click(user, name)
+      await dialog()
+      await expectClean(name)
+      await closeDialog(user)
+    }
   }
+  await click(user, 'Game databases')
+  await screen.findByRole('button', { name: /^Download · / })
+  await expectClean('no databases')
   await click(user, 'Use a downloaded file')
   await screen.findByRole('list', { name: 'Game databases, first wins' })
+  await click(user, 'Compare')
+  await screen.findByRole('button', { name: 'Review' })
+  await click(user, 'Retro Vault Sync game database')
   await expectClean('databases')
-  await click(user, 'Add a database')
+  await click(user, 'Add database')
   await dialog()
   await expectClean('add a database')
   await closeDialog(user)

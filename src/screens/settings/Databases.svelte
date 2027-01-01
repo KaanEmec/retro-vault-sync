@@ -1,6 +1,24 @@
 <script lang="ts" module>
-  /** What the last Check now found, also after the person was elsewhere. */
+  import type { BetterDetails, FilledDetails } from '../../lib/types'
+
+  /** What the last check found, also after the person was elsewhere. */
   export const check = $state({ at: null as Date | null, unreachable: [] as string[] })
+
+  const nothing = () => ({
+    filling: false,
+    /** The last run of Fill in details, until it is undone. */
+    filled: null as FilledDetails | null,
+    fillStatus: '',
+    /** Better details are looked for, and what the last search found. */
+    comparing: false,
+    better: null as BetterDetails | null,
+  })
+  /** Both go on and can be undone after the person was elsewhere, such as in Needs attention. */
+  export const run = $state(nothing())
+  /** For another vault, or an older catalog of this one. */
+  export const forgetRun = () => Object.assign(run, nothing())
+  /** The open vault that `run` belongs to. */
+  let ranIn: object | null = null
 </script>
 
 <script lang="ts">
@@ -11,12 +29,10 @@
   import { bytes } from '../../lib/format'
   import { text } from '../../lib/text'
   import type {
-    BetterDetails,
     Database,
     DatabaseChange,
     DatabaseKnown,
     DatabaseSource,
-    FilledDetails,
     GameDatabase,
     WaitingVault,
   } from '../../lib/types'
@@ -25,13 +41,18 @@
   import Dialog from '../../parts/Dialog.svelte'
   import DownloadDatabase from '../../parts/DownloadDatabase.svelte'
   import Icon from '../../parts/Icon.svelte'
-  import Info from '../../parts/Info.svelte'
   import Notice from '../../parts/Notice.svelte'
   import Progress from '../../parts/Progress.svelte'
+  import Stamp from '../../parts/Stamp.svelte'
+  import Badge from './Badge.svelte'
   import DatabaseChanges from './DatabaseChanges.svelte'
+  import Line from './Line.svelte'
 
   /** Settings › Game databases: every database of the vault in the order that decides, their
-   *  updates only on request (D-105), and what an update would change, asked first (D-104). */
+   *  updates only on request (D-105), and what an update would change, asked first (D-104).
+   *  It stays alive while another page is shown: a download goes on, and what it says and its
+   *  Undo are still here afterwards. */
+  let { shown }: { shown: boolean } = $props()
   const words = text.gameDatabase
   let list = $state.raw<Database[] | null>(null)
   /** The project's database while none is in use, with its download. */
@@ -57,13 +78,14 @@
   let known = $state.raw<(DatabaseKnown & { id: string; name: string })[]>([])
   /** Read aloud after a move. */
   let said = $state('')
-  let filling = $state(false)
-  /** The last run of Fill in details, until it is undone. */
-  let filled = $state.raw<FilledDetails | null>(null)
-  let fillStatus = $state('')
-  /** Better details are looked for, and what the last search found. */
-  let comparing = $state(false)
-  let better = $state.raw<BetterDetails | null>(null)
+  /** The database whose version, licence and actions are open. */
+  let expanded = $state<string | null>(null)
+  $effect.pre(() => {
+    void app.vault
+    if (ranIn === app.opened) return
+    ranIn = app.opened
+    forgetRun()
+  })
 
   /** The vaults that wait for their copies of the databases that earlier versions kept. */
   let waiting = $state.raw<WaitingVault[]>([])
@@ -75,6 +97,11 @@
   const offline = $derived(asked.length > 0 && asked.every(away))
   const newer = $derived((list ?? []).filter((one) => one.newer && !away(one)))
   const readAgain = $derived((list ?? []).filter((one) => one.readAgain))
+  /** Nothing is asked before this page was opened once. */
+  let opened = $state(false)
+  $effect(() => {
+    if (shown) opened = true
+  })
 
   async function attempt(work: () => Promise<void>) {
     try {
@@ -85,23 +112,26 @@
   }
 
   async function load() {
-    const [all, offer, open, wait] = await Promise.all([
+    const [all, open, wait] = await Promise.all([
       api.databases(),
-      api.gameDatabase().catch(() => ({ installed: null, offer: null })),
       api.databaseChanges(),
       api.databasesWaiting(),
     ])
     list = all
-    project = offer
     changes = open
     waiting = wait
+    // The size of the offer comes from the project's release page, so it is asked for once, and
+    // only where it is shown.
+    if (!all.length && !project?.offer) {
+      project = await api.gameDatabase().catch(() => ({ installed: null, offer: null }))
+    }
   }
   $effect(() => {
     // Again when a download ends, also one that was started elsewhere, and when the vault
     // changes.
     void download.running
     void app.summary
-    void attempt(load)
+    if (opened) void attempt(load)
   })
 
   const checkNow = () =>
@@ -151,7 +181,8 @@
     known = [...known.filter((one) => one.id !== id), knows]
     if (changes.length) {
       changedName = name
-      reviewing = true
+      // On another page the question waits in its notice.
+      reviewing = shown
     } else {
       note = { title: updated ? words.updated(name) : words.added(name), text: words.noChange }
     }
@@ -228,67 +259,57 @@
   async function fillNow() {
     note = null
     await fill()
-    if (!fillStatus) return
+    if (!run.fillStatus) return
     note = {
-      title: fillStatus,
+      title: run.fillStatus,
       fills: true,
-      undo: filled
+      undo: run.filled
         ? async () => {
             await unfill()
-            note = fillStatus ? { title: fillStatus, fills: true } : null
+            note = run.fillStatus ? { title: run.fillStatus, fills: true } : null
           }
         : undefined,
     }
   }
 
   async function fill() {
-    filling = true
+    run.filling = true
     if (note?.fills) note = null
-    fillStatus = words.filling
+    run.fillStatus = words.filling
     try {
-      const run = await api.fillDetails()
-      fillStatus = words.filled(run.details, run.games, run.titles)
+      const filled = await api.fillDetails()
+      run.fillStatus = words.filled(filled.details, filled.games, filled.titles)
       // A run that filled nothing leaves the Undo of the one before.
-      if (run.change !== null) filled = run
+      if (filled.change !== null) run.filled = filled
       // Their counts of empty details are out of date.
       known = []
     } catch (error) {
-      fillStatus = ''
+      run.fillStatus = ''
       app.fail(error)
     } finally {
-      filling = false
+      run.filling = false
     }
   }
 
   async function findBetter() {
-    comparing = true
-    better = null
+    run.comparing = true
+    run.better = null
     await attempt(async () => {
-      better = await api.findBetterDetails()
+      run.better = await api.findBetterDetails()
     })
-    comparing = false
+    run.comparing = false
   }
 
   async function unfill() {
     try {
-      if (filled?.change == null) return
-      await api.undoFill(filled.change)
-      filled = null
-      fillStatus = words.unfilled
+      if (run.filled?.change == null) return
+      await api.undoFill(run.filled.change)
+      run.filled = null
+      run.fillStatus = words.unfilled
     } catch (error) {
-      filled = null
+      run.filled = null
       app.fail(error)
     }
-  }
-
-  function status(database: Database): {
-    icon: 'file' | 'dash' | 'import' | 'verified'
-    words: string
-  } {
-    if (database.kind === 'file') return { icon: 'file', words: words.addedByYou }
-    if (away(database) || database.newer === null) return { icon: 'dash', words: words.unchecked }
-    if (database.newer) return { icon: 'import', words: words.newerFlag }
-    return { icon: 'verified', words: words.upToDate }
   }
 
   function from(database: Database) {
@@ -298,362 +319,477 @@
   }
 </script>
 
-<section class="part" aria-label={words.titles}>
-  <h3 id="databases" tabindex="-1">{words.titles}</h3>
-  {#if note}
-    <Notice icon="verified" tone="good" role="status" title={note.title} text={note.text}>
-      {#snippet action()}
-        {#if note?.undo}<Button kind="link" icon="undo" onclick={note.undo}>
-            {text.common.undo}
-          </Button>{/if}
-      {/snippet}
-    </Notice>
-  {/if}
-  {#each known as one (one.id)}
-    <Notice
-      icon="check"
-      role="status"
-      title={words.knows(one.name, one.games)}
-      text={words.knowsText(one.games - one.byName, one.byName, one.details, one.unfilled)}
-    >
-      {#snippet action()}
-        {#if one.details}
-          <Button icon="edit" disabled={filling} onclick={fillNow}>{words.fillNow}</Button>
-        {/if}
-      {/snippet}
-    </Notice>
-  {/each}
-  {#if list && !list.length}
-    <p>{words.noneText}</p>
-    <Info name={words.status} value={words.none} />
-    {#if project?.offer}
-      <Info name={words.size} value={bytes(project.offer.bytes)} />
-      <Info name={words.source} value={project.offer.source} />
-      <p><small>{words.sent}</small></p>
-    {:else}
-      <p>{words.noOffer}</p>
-    {/if}
-    {#if download.running}
-      <Progress
-        label={words.downloading}
-        value={download.progress?.done ?? 0}
-        total={download.progress?.total ?? 0}
-      />
-      <div class="between">
-        <small role="status">
-          {download.progress
-            ? words.progress(download.progress.done, download.progress.total)
-            : words.downloading}
-        </small>
-        <Button onclick={stopDownload}>{words.stop}</Button>
-      </div>
-    {:else}
-      <div class="line">
-        <Button kind="link" onclick={useFile}>{words.useFile}</Button>
-        <Button icon="plus" onclick={() => (adding = true)}>{words.others}</Button>
-        {#if project?.offer}
-          <Button
-            kind="primary"
-            icon="import"
-            onclick={async () => {
-              if (await downloadGameDatabase()) {
-                await attempt(() => done('project', words.projectRow, false))
-              }
-            }}
-          >
-            {download.stopped ? words.resume : words.download}
-          </Button>
-        {/if}
-      </div>
-    {/if}
-  {:else if list}
-    <p>{words.listText}</p>
-    {#if waiting.length}
-      <Notice
-        icon="unknown"
-        title={words.waiting(...waiting.map((vault) => vault.name))}
-        text={words.waitingText}
-      >
-        {#snippet action()}
-          {#each waiting as vault (vault.id)}
-            <Button kind="link" onclick={() => stopWaiting(vault)}>
-              {words.stopWaiting(vault.name)}
-            </Button>
-          {/each}
-        {/snippet}
-      </Notice>
-    {/if}
-    {#if check.unreachable.length}
-      {const names = $derived(asked.filter(away).map((one) => one.name))}
-      <Notice
-        icon="network"
-        tone="warn"
-        role="status"
-        title={offline ? words.offline : words.someOffline(...names)}
-        text={offline ? words.offlineText : words.someOfflineText}
-      >
-        {#snippet action()}
-          <Button kind="link" icon="refresh" disabled={checking} onclick={checkNow}>
-            {words.checkAgain}
-          </Button>
-        {/snippet}
-      </Notice>
-    {/if}
-    {#if newer.length}
-      <Notice
-        icon="import"
-        role="status"
-        title={words.updates(newer.length)}
-        text={words.updatesText}
-      />
-    {/if}
-    {#if readAgain.length}
-      <Notice
-        icon="import"
-        title={words.readAgainTitle(...readAgain.map((one) => one.name))}
-        text={words.readAgainText}
-      />
-    {/if}
-    {#if changes.length && !reviewing}
-      <Notice icon="unknown" title={words.pending(changes.length)}>
-        {#snippet action()}
-          <Button onclick={() => ((changedName = null), (reviewing = true))}>{words.review}</Button>
-        {/snippet}
-      </Notice>
-    {/if}
-    <div class="between">
-      <small>
-        {checking
-          ? words.checking
-          : check.at && !offline
-            ? words.checkedAt(
-                check.at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-              )
-            : words.notChecked}
-      </small>
-      {#if !check.unreachable.length}
-        <Button kind="link" icon="refresh" disabled={checking} onclick={checkNow}>
-          {words.checkNow}
-        </Button>
-      {/if}
-    </div>
-    <ol aria-label={words.listLabel}>
-      {#each list as database, k (database.id)}
-        {const flag = $derived(status(database))}
-        <li>
-          <div class="head">
-            <span class="rank" aria-hidden="true">{k + 1}</span>
-            <b>{database.name}</b>
-            <span class="flag"><Icon name={flag.icon} />{flag.words}</span>
-            <span class="moves">
-              <Button
-                kind="icon"
-                icon="up"
-                id={`move--1-${database.id}`}
-                label={words.moveUp(database.name)}
-                aria-disabled={k === 0}
-                onclick={() => move(database, -1)}
-              />
-              <Button
-                kind="icon"
-                icon="down"
-                id={`move-1-${database.id}`}
-                label={words.moveDown(database.name)}
-                aria-disabled={k === list.length - 1}
-                onclick={() => move(database, 1)}
-              />
-            </span>
-          </div>
-          <small>
-            {words.content(database.consoles, database.games)} · {bytes(database.bytes)} · {database.version}
-          </small>
-          {#if database.games || database.fields.length}
-            <small>{words.gives(database.games > 0, ...database.fields)}</small>
-          {/if}
-          <small>{words.licenceOf(database.licence)}</small>
-          <small>{from(database)}</small>
-          <div class="line">
-            {#if database.newer && !away(database) && database.kind !== 'file'}
-              <Button
-                icon="import"
-                label={words.updateLabel(database.name, database.size)}
-                disabled={download.running}
-                onclick={() => update(database)}
-              >
-                {words.update(database.size)}
-              </Button>
-            {:else if database.readAgain && database.kind === 'download'}
-              <Button
-                icon="refresh"
-                label={words.readAgainLabel(database.name, database.size)}
-                disabled={download.running}
-                onclick={() => update(database)}
-              >
-                {words.readAgain(database.size)}
-              </Button>
-            {/if}
-            {#if database.kind === 'file'}
-              <Button
-                kind="link"
-                icon="folder"
-                label={words.chooseNewerLabel(database.name)}
-                onclick={() => chooseNewer(database)}
-              >
-                {words.chooseNewer}
-              </Button>
-            {/if}
-            <Button
-              kind="link"
-              icon="remove"
-              label={words.removeLabel(database.name)}
-              onclick={() => (removing = database)}
-            >
-              {words.remove}
-            </Button>
-          </div>
-        </li>
-      {/each}
-    </ol>
-    <p><small>{words.order}</small></p>
-    <p><small>{words.checkText}</small></p>
-    <Button icon="plus" onclick={() => (adding = true)}>{words.addDatabase}</Button>
-  {/if}
-  <p class="sr-only" role="status">{said}</p>
-  <p class="apart">{words.fillText}</p>
-  <div class="line">
-    <Button icon="edit" disabled={filling} onclick={fill}>{words.fill}</Button>
-    {#if filled && !note?.fills}
-      <Button kind="link" icon="undo" onclick={unfill}>{text.common.undo}</Button>
-    {/if}
-  </div>
-  <p class="fill" role="status">{note?.fills ? '' : fillStatus}</p>
-  <p class="apart">{words.betterText}</p>
-  <div class="line">
-    <Button icon="search" disabled={comparing || filling} onclick={findBetter}>
-      {words.better}
+{#if shown}
+  <div class="heading">
+    <h3 tabindex="-1">{words.titles}</h3>
+    <Button kind="primary" icon="plus" disabled={download.running} onclick={() => (adding = true)}>
+      {words.addDatabase}
     </Button>
-    {#if better?.details}
-      <Button kind="link" onclick={() => app.go({ name: 'attention', type: 'better-detail' })}>
-        {words.reviewBetter}
-      </Button>
-    {/if}
   </div>
-  <p class="fill" role="status">
-    {comparing ? words.finding : better ? words.found(better.details, better.games) : ''}
-  </p>
-</section>
+  <div role="region" aria-label={words.titles}>
+    {#if note}
+      <Notice icon="verified" tone="good" role="status" title={note.title} text={note.text}>
+        {#snippet action()}
+          {#if note?.undo}<Button kind="link" icon="undo" onclick={note.undo}>
+              {text.common.undo}
+            </Button>{/if}
+        {/snippet}
+      </Notice>
+    {/if}
+    {#each known as one (one.id)}
+      <Notice
+        icon="check"
+        role="status"
+        title={words.knows(one.name, one.games)}
+        text={words.knowsText(one.games - one.byName, one.byName, one.details, one.unfilled)}
+      >
+        {#snippet action()}
+          {#if one.details}
+            <Button icon="edit" disabled={run.filling} onclick={fillNow}>{words.fillNow}</Button>
+          {/if}
+        {/snippet}
+      </Notice>
+    {/each}
+    {#if list && !list.length}
+      <div class="frame">
+        <h4>{words.none}</h4>
+        <p>{words.noneText}</p>
+        {#if download.running}
+          <Progress
+            label={words.downloading}
+            value={download.progress?.done ?? 0}
+            total={download.progress?.total ?? 0}
+          />
+          <div class="between">
+            <small role="status">
+              {download.progress
+                ? words.progress(download.progress.done, download.progress.total)
+                : words.downloading}
+            </small>
+            <Button onclick={stopDownload}>{words.stop}</Button>
+          </div>
+        {:else}
+          <p class="muted">
+            {project?.offer
+              ? words.offer(project.offer.source)
+              : project
+                ? words.noOffer
+                : words.looking}
+          </p>
+          <div class="between">
+            <Button icon="folder" onclick={useFile}>{words.useFile}</Button>
+            {#if project?.offer}
+              <Button
+                kind="primary"
+                icon="import"
+                onclick={async () => {
+                  if (await downloadGameDatabase()) {
+                    await attempt(() => done('project', words.projectRow, false))
+                  }
+                }}
+              >
+                {download.stopped ? words.resume : words.downloadSize(bytes(project.offer.bytes))}
+              </Button>
+            {/if}
+          </div>
+        {/if}
+      </div>
+    {:else if list}
+      {#if waiting.length}
+        <Notice
+          icon="unknown"
+          title={words.waiting(...waiting.map((vault) => vault.name))}
+          text={words.waitingText}
+        >
+          {#snippet action()}
+            {#each waiting as vault (vault.id)}
+              <Button kind="link" onclick={() => stopWaiting(vault)}>
+                {words.stopWaiting(vault.name)}
+              </Button>
+            {/each}
+          {/snippet}
+        </Notice>
+      {/if}
+      {#if check.unreachable.length}
+        {const names = $derived(asked.filter(away).map((one) => one.name))}
+        <Notice
+          icon="network"
+          tone="warn"
+          role="status"
+          title={offline ? words.offline : words.someOffline(...names)}
+          text={offline ? words.offlineText : words.someOfflineText}
+        />
+      {/if}
+      {#if newer.length}
+        <Notice
+          icon="import"
+          role="status"
+          title={words.updates(newer.length)}
+          text={words.updatesText}
+        />
+      {/if}
+      {#if readAgain.length}
+        <Notice
+          icon="import"
+          title={words.readAgainTitle(...readAgain.map((one) => one.name))}
+          text={words.readAgainText}
+        />
+      {/if}
+      {#if changes.length && !reviewing}
+        <Notice icon="unknown" title={words.pending(changes.length)}>
+          {#snippet action()}
+            <Button onclick={() => ((changedName = null), (reviewing = true))}>
+              {words.review}
+            </Button>
+          {/snippet}
+        </Notice>
+      {/if}
+      {#if download.running}
+        <div class="between">
+          <Progress
+            label={words.downloading}
+            value={download.progress?.done ?? 0}
+            total={download.progress?.total ?? 0}
+          />
+          <Button onclick={stopDownload}>{words.stop}</Button>
+        </div>
+      {/if}
+      <div class="between">
+        <h4>{words.priority}</h4>
+        <Button kind="link" icon="refresh" disabled={checking} onclick={checkNow}>
+          {checking ? words.checking : check.at ? words.checkAgain : words.checkNow}
+        </Button>
+      </div>
+      <p class="muted">
+        {words.priorityText}
+        {#if check.at && !offline && !checking}
+          {words.checkedAt(check.at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))}
+        {/if}
+      </p>
+      <ol aria-label={words.listLabel}>
+        {#each list as database, k (database.id)}
+          {const open = $derived(expanded === database.id)}
+          <li>
+            <div class="row">
+              <span class="rank" aria-hidden="true">{k + 1}</span>
+              <Stamp
+                icon={database.kind === 'file' ? 'doc' : 'stack'}
+                tone={database.kind === 'file' ? 'blue' : 'mint'}
+              />
+              <div class="name">
+                <button
+                  type="button"
+                  aria-expanded={open}
+                  onclick={() => (expanded = open ? null : database.id)}
+                >
+                  <b>{database.name}</b><Icon name={open ? 'up' : 'down'} />
+                </button>
+                <small>{words.kinds[database.kind]} · {bytes(database.bytes)}</small>
+              </div>
+              {#if database.newer && !away(database) && database.kind !== 'file'}
+                <Button
+                  icon="import"
+                  label={words.updateLabel(database.name, database.size)}
+                  disabled={download.running}
+                  onclick={() => update(database)}
+                >
+                  {words.update(database.size)}
+                </Button>
+              {:else if database.readAgain && database.kind === 'download'}
+                <Button
+                  icon="refresh"
+                  label={words.readAgainLabel(database.name, database.size)}
+                  disabled={download.running}
+                  onclick={() => update(database)}
+                >
+                  {words.readAgain(database.size)}
+                </Button>
+              {:else if database.kind !== 'file'}
+                {#if away(database) || database.newer === null}
+                  <Badge plain>{words.unchecked}</Badge>
+                {:else}
+                  <Badge icon="check">{words.upToDate}</Badge>
+                {/if}
+              {/if}
+              <span class="moves">
+                <Button
+                  kind="icon"
+                  icon="up"
+                  id={`move--1-${database.id}`}
+                  label={words.moveUp(database.name)}
+                  aria-disabled={k === 0}
+                  onclick={() => move(database, -1)}
+                />
+                <Button
+                  kind="icon"
+                  icon="down"
+                  id={`move-1-${database.id}`}
+                  label={words.moveDown(database.name)}
+                  aria-disabled={k === list.length - 1}
+                  onclick={() => move(database, 1)}
+                />
+              </span>
+            </div>
+            {#if open}
+              <div class="reveal">
+                <div>
+                  <b>{words.content(database.consoles, database.games)}</b>
+                  {#if database.games || database.fields.length}
+                    <small>{words.gives(database.games > 0, ...database.fields)}</small>
+                  {/if}
+                  <small>
+                    {words.versionOf(database.version)} · {from(database)} · {words.licenceOf(
+                      database.licence,
+                    )}
+                  </small>
+                </div>
+                <div class="between">
+                  {#if database.kind === 'file'}
+                    <Button
+                      icon="folder"
+                      label={words.chooseNewerLabel(database.name)}
+                      onclick={() => chooseNewer(database)}
+                    >
+                      {words.chooseNewer}
+                    </Button>
+                  {/if}
+                  <span class="remove">
+                    <Button
+                      kind="plain"
+                      icon="remove"
+                      label={words.removeLabel(database.name)}
+                      onclick={() => (removing = database)}
+                    >
+                      {words.remove}
+                    </Button>
+                  </span>
+                </div>
+              </div>
+            {/if}
+          </li>
+        {/each}
+      </ol>
+    {/if}
+    <p class="sr-only" role="status">{said}</p>
 
-{#if app.databaseFile}
-  <AddDatabaseFile
-    path={app.databaseFile}
-    replaces={replacing}
-    onadded={(id) => {
-      const name = replacing?.name ?? app.databaseFile?.split(/[\\/]/).pop() ?? ''
-      const updated = !!replacing
-      void attempt(() => done(id, name, updated))
-    }}
-    onclose={() => {
-      app.databaseFile = null
-      replacing = null
-    }}
-  />
-{:else if downloading}
-  <AddDatabaseFile
-    source={downloading}
-    replaces={replacing}
-    onadded={(id) => {
-      const name = downloading?.name ?? ''
-      const updated = !!replacing
-      void attempt(() => done(id, name, updated))
-    }}
-    onclose={() => {
-      downloading = null
-      replacing = null
-    }}
-  />
-{:else if adding}
-  <DownloadDatabase
-    inUse={(list ?? []).flatMap((one) => (one.source ? [one.source] : []))}
-    ondownload={(source) => {
-      adding = false
-      downloading = source
-    }}
-    onclose={() => (adding = false)}
-  />
-{:else if reviewing && changes.length}
-  <DatabaseChanges
-    {changes}
-    database={changedName}
-    onchange={answer}
-    onkeep={keepAll}
-    onclose={() => (reviewing = false)}
-  />
-{/if}
+    <section>
+      <h4>{words.details}</h4>
+      <Line
+        icon="edit"
+        tone="mint"
+        title={words.fill}
+        text={(!note?.fills && run.fillStatus) || words.fillShort}
+        live
+      >
+        {#snippet action()}
+          {#if run.filled && !note?.fills}
+            <Button kind="plain" icon="undo" onclick={unfill}>{text.common.undo}</Button>
+          {/if}
+          <Button icon="edit" disabled={run.filling || !list?.length} onclick={fill}>
+            {words.fillGaps}
+          </Button>
+        {/snippet}
+      </Line>
+      <Line
+        icon="search"
+        tone="violet"
+        title={words.better}
+        text={run.comparing
+          ? words.finding
+          : run.better
+            ? words.found(run.better.details, run.better.games)
+            : words.betterShort}
+        live
+      >
+        {#snippet action()}
+          {#if run.better?.details}
+            <Button
+              icon="next"
+              onclick={() => app.go({ name: 'attention', type: 'better-detail' })}
+            >
+              {words.review}
+            </Button>
+          {/if}
+          <Button
+            icon="search"
+            disabled={run.comparing || run.filling || !list?.length}
+            onclick={findBetter}
+          >
+            {words.compare}
+          </Button>
+        {/snippet}
+      </Line>
+    </section>
+    <details>
+      <summary>{words.whichFields}</summary>
+      <p>{words.fillText}</p>
+      <p>{words.betterText}</p>
+      <p>{words.order}</p>
+    </details>
+    <details>
+      <summary>{words.whatFor}</summary>
+      <p>{words.listText}</p>
+      <p>{words.checkText}</p>
+    </details>
+  </div>
 
-{#if removing}
-  {const database = $derived(removing)}
-  <Dialog title={words.removeOne(database.name)} onclose={() => (removing = null)}>
-    <p>{words.removeOneText}</p>
-    {#snippet actions()}
-      <Button onclick={() => (removing = null)}>{text.common.cancel}</Button>
-      <Button kind="primary" icon="remove" onclick={() => remove(database)}>{words.remove}</Button>
-    {/snippet}
-  </Dialog>
+  {#if app.databaseFile}
+    <AddDatabaseFile
+      path={app.databaseFile}
+      replaces={replacing}
+      onadded={(id) => {
+        const name = replacing?.name ?? app.databaseFile?.split(/[\\/]/).pop() ?? ''
+        const updated = !!replacing
+        void attempt(() => done(id, name, updated))
+      }}
+      onclose={() => {
+        app.databaseFile = null
+        replacing = null
+      }}
+    />
+  {:else if downloading}
+    <AddDatabaseFile
+      source={downloading}
+      replaces={replacing}
+      onadded={(id) => {
+        const name = downloading?.name ?? ''
+        const updated = !!replacing
+        void attempt(() => done(id, name, updated))
+      }}
+      onclose={() => {
+        downloading = null
+        replacing = null
+      }}
+    />
+  {:else if adding}
+    <DownloadDatabase
+      inUse={(list ?? []).flatMap((one) => (one.source ? [one.source] : []))}
+      ondownload={(source) => {
+        adding = false
+        downloading = source
+      }}
+      onclose={() => (adding = false)}
+    />
+  {:else if reviewing && changes.length}
+    <DatabaseChanges
+      {changes}
+      database={changedName}
+      onchange={answer}
+      onkeep={keepAll}
+      onclose={() => (reviewing = false)}
+    />
+  {/if}
+
+  {#if removing}
+    {const database = $derived(removing)}
+    <Dialog title={words.removeOne(database.name)} onclose={() => (removing = null)}>
+      <p>{words.removeOneText}</p>
+      {#snippet actions()}
+        <Button onclick={() => (removing = null)}>{text.common.cancel}</Button>
+        <Button kind="primary" icon="remove" onclick={() => remove(database)}>
+          {words.remove}
+        </Button>
+      {/snippet}
+    </Dialog>
+  {/if}
 {/if}
 
 <style>
   p {
-    margin: 0 0 8px;
+    margin: 4px 0 10px;
   }
-  ol {
-    margin: 10px 0;
-    padding: 0;
-    list-style: none;
-    border-block: 1px solid var(--line);
+  .frame {
+    padding: 16px 18px;
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    background: var(--bar);
   }
-  li {
-    display: grid;
-    gap: 2px;
-    padding: 10px 0;
-  }
-  li + li {
-    border-top: 1px solid var(--line);
-  }
-  .head {
+  .between {
     display: flex;
     align-items: center;
+    justify-content: space-between;
     flex-wrap: wrap;
     gap: 8px;
   }
-  .rank {
-    min-width: 20px;
-    padding: 2px;
-    background: var(--soft);
-    border-radius: 4px;
-    text-align: center;
-    color: var(--text);
-    font-variant-numeric: tabular-nums;
+  .between > :global([role='progressbar']) {
+    flex: 1;
   }
-  .flag {
+  ol {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    border-top: 1px solid var(--line);
+  }
+  li {
+    border-bottom: 1px solid var(--line);
+  }
+  .row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    min-height: 66px;
+    padding: 11px 2px;
+  }
+  .rank {
+    min-width: 19px;
+    text-align: center;
+    font-weight: 650;
+    color: var(--muted);
+  }
+  .name {
+    flex: 1 1 130px;
+  }
+  .name button {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
-    color: var(--muted);
-    font-size: 0.9em;
+    gap: 9px;
+    min-height: 26px;
+    font-size: 14px;
+    text-align: left;
+  }
+  .name button:hover {
+    background: none;
+    color: var(--accent);
+  }
+  small {
+    display: block;
+    margin-top: 2px;
+    font-size: 12.5px;
   }
   .moves {
     display: inline-flex;
-    gap: 2px;
+  }
+  .reveal {
+    display: grid;
+    gap: 12px;
+    padding: 14px 18px;
+    border-top: 1px solid var(--line);
+    background: var(--bar);
+  }
+  .remove {
     margin-left: auto;
+    color: var(--warn);
   }
-  small {
+  details {
+    margin-top: 9px;
+  }
+  summary {
+    width: fit-content;
+    padding: 6px 0;
+    border-radius: var(--radius);
+    font-weight: 570;
+    color: var(--accent);
+  }
+  details p {
     color: var(--muted);
+    line-height: 1.5;
   }
-  .apart {
-    margin-top: 16px;
-    color: var(--muted);
-  }
-  .fill {
-    margin: 8px 0 0;
+  @media (max-width: 640px) {
+    .row {
+      gap: 8px;
+      min-height: 58px;
+      padding-block: 9px;
+    }
   }
 </style>

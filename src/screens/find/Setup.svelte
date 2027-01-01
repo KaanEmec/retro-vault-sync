@@ -1,6 +1,6 @@
 <script lang="ts">
   import { api } from '../../lib/api'
-  import { app } from '../../lib/app.svelte'
+  import { app, type SettingsPage } from '../../lib/app.svelte'
   import { arrive } from '../../lib/focus'
   import type { FindKind, LookupSetup, MediaType, OnlineSource } from '../../lib/types'
   import Button from '../../parts/Button.svelte'
@@ -14,9 +14,12 @@
   interface Props {
     games: number[]
     scope: string
+    /** Those that were ticked before, on the way back from Settings. */
+    before?: FindKind[]
+    onsettings: (page: SettingsPage, kinds: FindKind[]) => void
     onstarted: () => void
   }
-  let { games, scope, onstarted }: Props = $props()
+  let { games, scope, before, onsettings, onstarted }: Props = $props()
 
   const SHOWN = 6
   let setup = $state.raw<LookupSetup | null>(null)
@@ -47,9 +50,11 @@
     api.lookupSetup(games).then(
       (answer) => {
         setup = answer
-        kinds = filter
-          ? [filter]
-          : answer.missing.filter(([kind, n]) => n > 0 || kind === 'cover').map(([kind]) => kind)
+        kinds = before
+          ? before
+          : filter
+            ? [filter]
+            : answer.missing.filter(([kind, n]) => n > 0 || kind === 'cover').map(([kind]) => kind)
       },
       (error) => app.fail(error),
     )
@@ -175,7 +180,7 @@
                 {find.whatIsSent}
               </Button>
               {#if siteOff}
-                <Button kind="link" onclick={() => app.go({ name: 'settings' })}>
+                <Button kind="link" onclick={() => onsettings('sources', kinds)}>
                   {find.openSettings}
                 </Button>
               {/if}
@@ -194,7 +199,13 @@
           <small>{find.databasesGive}</small>
         </div>
         {#if kinds.includes('details') && !setup.databases}
-          <Notice icon="warn" tone="warn" title={find.noDatabaseTitle} text={find.noDatabaseText} />
+          <Notice icon="warn" tone="warn" title={find.noDatabaseTitle} text={find.noDatabaseText}>
+            {#snippet action()}
+              <Button kind="link" onclick={() => onsettings('databases', kinds)}>
+                {find.openSettings}
+              </Button>
+            {/snippet}
+          </Notice>
         {/if}
         <Notice icon="shield" tone="good" title={find.keptTitle} text={find.keptText} />
       </aside>

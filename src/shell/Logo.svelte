@@ -1,5 +1,8 @@
 <script lang="ts">
   import { text } from '../lib/text'
+
+  /** `plain` is a second mark on a page, which is no heading. */
+  let { plain = false }: { plain?: boolean } = $props()
 </script>
 
 <div>
@@ -7,7 +10,7 @@
     <path fill="currentColor" d="M2 28 15 3l4 8-9 17zm13 0 7-13 8 13Z" />
     <circle cx="26" cy="6" r="4" fill="var(--sun)" />
   </svg>
-  <h1>{text.common.app}</h1>
+  <svelte:element this={plain ? 'b' : 'h1'} class="title">{text.common.app}</svelte:element>
 </div>
 
 <style>
@@ -23,7 +26,7 @@
     color: var(--accent);
     flex: none;
   }
-  h1 {
+  .title {
     font-size: 16px;
     font-weight: 700;
     letter-spacing: -0.045em;

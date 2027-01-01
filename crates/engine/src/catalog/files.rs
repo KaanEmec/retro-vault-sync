@@ -249,8 +249,11 @@ impl Catalog {
         Ok(self.rows("SELECT count(*) FROM files", [], |r| r.get(0))?[0])
     }
 
-    pub(crate) fn file_bytes(&self) -> Result<u64> {
-        Ok(self.rows("SELECT ifnull(sum(size), 0) FROM files", [], |r| r.get(0))?[0])
+    /// Bytes of the managed files by what they are. A file that several games share counts once.
+    pub(crate) fn file_bytes(&self) -> Result<Vec<(FileKind, u64)>> {
+        self.rows("SELECT kind, sum(size) AS size FROM files GROUP BY kind", [], |r| {
+            Ok((named(r, "kind", FileKind::parse)?, r.get("size")?))
+        })
     }
 
     /// The next files after `after`, for work that goes through the whole vault in steps.

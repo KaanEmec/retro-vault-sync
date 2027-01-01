@@ -63,9 +63,19 @@ test('Game details looks up one game, asks once what is sent, and after Not now 
 
   await user.click(button('Done'))
   await user.click(railItem('Settings'))
-  const part = await screen.findByRole('heading', { name: 'Online sources' })
-  expect(part.parentElement).toHaveTextContent(/libretro thumbnails\s*Not allowed/)
+  await user.click(button('Online sources'))
+  const part = await screen.findByRole('region', { name: 'libretro thumbnails' })
+  expect(part).toHaveTextContent('Not allowed')
+  // What is sent comes before the yes, and Not now leaves the answer as it was.
   await user.click(button('Allow libretro thumbnails'))
+  const consent = screen.getByRole('dialog', { name: 'Allow libretro thumbnails?' })
+  expect(consent).toHaveTextContent('The name of each game')
+  expect(consent).toHaveTextContent('Never sent')
+  expect(world.thumbnailsAllowed).toBe(false)
+  await user.click(button('Not now', consent))
+  expect(part).toHaveTextContent('Not allowed')
+  await user.click(button('Allow libretro thumbnails'))
+  await user.click(button('Allow', screen.getByRole('dialog')))
   await waitFor(() => expect(world.thumbnailsAllowed).toBe(true))
   await user.click(button('Stop allowing libretro thumbnails'))
   await waitFor(() => expect(world.thumbnailsAllowed).toBe(false))
@@ -293,4 +303,39 @@ test('the filter for missing covers looks up exactly those games', async () => {
   await waitFor(() => expect(world.lookup!.request.kinds).toEqual(['cover']))
   const games = world.lookup!.request.games.map((id) => world.game(id))
   expect(games.every((game) => !game.media.includes('cover'))).toBe(true)
+})
+
+test('a blocked site leads to Online sources and back, with the ticks as they were', async () => {
+  const { user, world } = await lookUp([SOLAR_CREST, ECHO_RUN], (world) => {
+    world.thumbnailsAllowed = false
+  })
+  await user.click(await screen.findByRole('checkbox', { name: 'Logo' }))
+  const ticks = () =>
+    screen
+      .getAllByRole('checkbox')
+      .filter((one) => (one as HTMLInputElement).checked)
+      .map((one) => one.getAttribute('aria-label') ?? one.closest('label')?.textContent?.trim())
+  const before = ticks()
+  await user.click(screen.getAllByRole('button', { name: 'Open Settings' })[0]!)
+  await waitFor(() =>
+    expect(screen.getByRole('heading', { name: 'Online sources', level: 3 })).toHaveFocus(),
+  )
+  await user.click(await screen.findByRole('button', { name: 'Allow libretro thumbnails' }))
+  await user.click(button('Allow', screen.getByRole('dialog')))
+  await waitFor(() => expect(world.thumbnailsAllowed).toBe(true))
+  // The way back stays, also from another page.
+  await user.click(button('Maintenance'))
+  await user.click(button('Back to Find artwork'))
+  await heading('What should be looked up?')
+  await screen.findByText('Allowed')
+  expect(ticks()).toEqual([...before, 'libretro thumbnails'])
+})
+
+test('details without a database lead to Game databases', async () => {
+  const { user } = await lookUp([ION_RACER], (world) => (world.gameDatabase = false))
+  await screen.findByText('Details need a game database')
+  await user.click(button('Open Settings'))
+  expect(await heading('Game databases')).toBeVisible()
+  await user.click(button('Back to Find artwork'))
+  await heading('What should be looked up?')
 })

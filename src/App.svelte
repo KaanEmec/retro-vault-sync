@@ -101,7 +101,7 @@
     {:else if place.name === 'activity'}
       <Activity />
     {:else}
-      <Settings />
+      <Settings {place} />
     {/if}
   </main>
 </div>

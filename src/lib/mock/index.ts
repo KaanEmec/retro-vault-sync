@@ -114,6 +114,8 @@ function vaultApi(world: World) {
     vaultStorage: async (): Promise<T.VaultStorage> => ({
       games: world.games.length,
       bytes: total(world.games),
+      gameBytes: total(world.games) * 0.69,
+      mediaBytes: total(world.games) * 0.28,
       freeBytes: 86 * 1024 ** 3,
       backups,
     }),

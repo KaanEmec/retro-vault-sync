@@ -182,8 +182,11 @@ input[type='checkbox'] {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* At the top, so that one far down in a list doesn't make the whole window scroll. */
 .sr-only {
   position: absolute;
+  top: 0;
+  left: 0;
   clip-path: inset(50%);
   width: 1px;
   height: 1px;

@@ -7,7 +7,7 @@ import { useApi, type Api } from './lib/api'
 import { createMock, type World } from './lib/mock'
 import type { MockGame } from './lib/mock/games'
 import { drafts } from './screens/details/EditDetails.svelte'
-import { check } from './screens/settings/Databases.svelte'
+import { check, forgetRun } from './screens/settings/Databases.svelte'
 import { list } from './screens/vault/list.svelte'
 
 interface Options {
@@ -26,6 +26,7 @@ export async function openApp({ games, arrange }: Options = {}) {
   Object.assign(list, { sort: 'title', descending: false })
   drafts.clear()
   Object.assign(check, { at: null, unreachable: [] })
+  forgetRun()
   render(App)
   await screen.findByRole('main')
   if (world.vault.state === 'open') await screen.findByRole('navigation', { name: 'Main' })

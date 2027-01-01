@@ -1,6 +1,8 @@
 use super::*;
 use crate::catalog::edits::Edit;
+use crate::catalog::files::NewFile;
 use crate::catalog::operations::{OperationKind, OperationState};
+use crate::catalog::releases::NewMedia;
 use crate::catalog::search::{Filter, Sort};
 use crate::testing::{game, vault, voyage};
 use formats::model::Field;
@@ -279,4 +281,28 @@ fn another_vault_at_the_same_path_is_not_taken_for_the_open_one() {
     let reopened = Vault::open(&root).unwrap();
     assert_ne!(reopened.id(), old);
     reopened.handle().unwrap();
+}
+
+#[test]
+fn the_size_tells_games_and_media_apart_and_counts_a_shared_file_once() {
+    let (_dir, vault) = vault();
+    let add = |path: &str, kind, size| {
+        let path = path.into();
+        vault.catalog.add_file(&NewFile { path, kind, size, mtime: 0, sha256: None }).unwrap()
+    };
+    let (first, second) =
+        (voyage(&vault), vault.catalog.add_release(&game("nes", "Comet")).unwrap());
+    let before = vault.size().unwrap();
+    let cover = add("media/nes/Comet/cover.png", FileKind::Media, 1000);
+    for release in [first, second] {
+        let media = NewMedia::named(cover, MediaType::BackCover, "Comet.png", None);
+        vault.catalog.add_media(release, &media).unwrap();
+    }
+    add("roms/nes/Comet.nes", FileKind::Rom, 50);
+    add("bios/disksys.rom", FileKind::Bios, 7);
+    let size = vault.size().unwrap();
+    assert_eq!(size.media, before.media + 1000);
+    assert_eq!(size.games, before.games + 50);
+    // The catalog file itself may grow meanwhile.
+    assert!(size.total >= before.total + 1057, "{size:?} {before:?}");
 }

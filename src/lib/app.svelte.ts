@@ -4,6 +4,7 @@ import { SvelteSet } from 'svelte/reactivity'
 import { api, type Stop } from './api'
 import { errorText } from './text'
 import type {
+  FindKind,
   GameQuery,
   ImportLimit,
   LibrarySummary,
@@ -39,12 +40,18 @@ export type Place =
   /** A running or stopped copy, and afterwards its report. */
   | { name: 'operation'; id: number }
   | { name: 'activity' }
-  | { name: 'settings' }
+  /** `page` opens one page, or else Vault. `back` is set when a task sent the person here and
+   *  waits for the way back. */
+  | { name: 'settings'; page?: SettingsPage; back?: boolean }
   /** Find artwork and details. `games` starts a new lookup, where `scope` says how the person
-   *  chose them; without, the last lookup is shown. */
-  | { name: 'find'; games?: number[]; scope?: string }
+   *  chose them; without, the last lookup is shown. `kinds` are those that were ticked before
+   *  the person went to Settings. */
+  | { name: 'find'; games?: number[]; scope?: string; kinds?: FindKind[] }
   /** Opens another vault. Also shown whenever no vault is open. */
   | { name: 'start' }
+
+export type SettingsPage =
+  'vault' | 'databases' | 'sources' | 'appearance' | 'maintenance' | 'about'
 
 export type Theme = 'system' | 'light' | 'dark'
 
@@ -203,7 +210,8 @@ class App {
       /\.(dat|ini)$/i.test(path) || (this.place.name === 'settings' && /\.(zip|xml)$/i.test(path))
     if (list && this.vault?.state === 'open') {
       this.databaseFile = path
-      if (this.place.name !== 'settings') this.go({ name: 'settings' })
+      if (this.place.name === 'settings') this.place = { ...this.place, page: 'databases' }
+      else this.go({ name: 'settings', page: 'databases' })
     } else this.go({ name: 'import', path })
   }
 

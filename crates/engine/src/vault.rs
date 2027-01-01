@@ -8,7 +8,7 @@
 //! cache/           can be deleted at any time
 //! ```
 
-use crate::catalog::files::check_relative;
+use crate::catalog::files::{FileKind, check_relative};
 use crate::catalog::{Catalog, FILE_NAME};
 use crate::drive::within;
 use crate::error::IoPath;
@@ -35,6 +35,15 @@ pub struct Vault {
     lock: Arc<Lock>,
     /// The catalog that was opened, to notice another one at its path.
     file: FileId,
+}
+
+/// How much of the drive a vault takes, in bytes.
+#[derive(Debug, Clone, Copy)]
+pub struct Size {
+    pub games: u64,
+    pub media: u64,
+    /// With everything else, such as BIOS files, backups and the catalog.
+    pub total: u64,
 }
 
 impl Vault {
@@ -127,8 +136,10 @@ impl Vault {
     }
 
     /// Bytes of all managed files, the catalog, its backups, the added databases and the cache.
-    pub fn size(&self) -> Result<u64> {
-        let mut bytes = self.catalog.file_bytes()?;
+    pub fn size(&self) -> Result<Size> {
+        let managed = self.catalog.file_bytes()?;
+        let of = |kind| managed.iter().find(|(one, _)| *one == kind).map_or(0, |(_, size)| *size);
+        let mut bytes = managed.iter().map(|(_, size)| size).sum::<u64>();
         let mut folders =
             ["backups", database_files::FOLDER, "cache"].map(|f| self.root.join(f)).to_vec();
         for entry in fs::read_dir(&self.root).at(&self.root)?.flatten() {
@@ -144,7 +155,7 @@ impl Vault {
                 }
             }
         }
-        Ok(bytes)
+        Ok(Size { games: of(FileKind::Rom), media: of(FileKind::Media), total: bytes })
     }
 
     /// Fails when the vault's drive or folder is gone, or was swapped. Ask before taking a file

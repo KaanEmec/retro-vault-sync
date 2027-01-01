@@ -147,6 +147,9 @@ export interface VaultStorage {
   games: number
   /** Everything in the vault's folder. */
   bytes: number
+  /** The parts of `bytes` that are game files and media. */
+  gameBytes: number
+  mediaBytes: number
   freeBytes: number
   backups: Backup[]
 }

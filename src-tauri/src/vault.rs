@@ -55,6 +55,9 @@ pub struct Backup {
 pub struct VaultStorage {
     pub games: u64,
     pub bytes: u64,
+    /// The parts of `bytes` that are game files and media.
+    pub game_bytes: u64,
+    pub media_bytes: u64,
     pub free_bytes: u64,
     pub backups: Vec<Backup>,
 }
@@ -136,9 +139,12 @@ pub fn vault_storage(app: &App) -> Result<VaultStorage> {
     let vault = app.vault()?;
     let games = vault.catalog.totals()?.iter().map(|total| total.games).sum();
     let space = drive::drive_of(vault.root())?.space;
+    let size = vault.size()?;
     Ok(VaultStorage {
         games,
-        bytes: vault.size()?,
+        bytes: size.total,
+        game_bytes: size.games,
+        media_bytes: size.media,
         free_bytes: space.map_or(0, |space| space.free),
         backups: backups(vault.root(), Some(&vault))?,
     })

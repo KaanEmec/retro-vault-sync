@@ -53,7 +53,7 @@ export const find = {
   openSettings: 'Open Settings',
   noDatabaseTitle: 'Details need a game database',
   noDatabaseText: 'Add one in Settings › Game databases. Pictures can still be found.',
-  whatIsSent: 'What is sent',
+  whatIsSent: 'What is sent?',
   whatIsSentLabel: (site: string) => `What ${site} is sent`,
   keptTitle: 'Your edits and choices stay',
   keptText:
@@ -67,6 +67,7 @@ export const find = {
   consentTitle: (site: string) => `Allow ${site}?`,
   consentText: (site: string) =>
     `${site} is asked only when you choose Find artwork and details. This is everything it gets.`,
+  sent: 'Sent on lookup',
   sends: {
     'game-names': 'The name of each game, as the game database or its file names it',
     consoles: 'The console of each game',
@@ -211,9 +212,10 @@ export const find = {
 
   // Settings
   onlineSources: 'Online sources',
-  onlineSourcesText:
-    'Used only when you choose Find artwork and details. Each site is asked about once, before its first use.',
-  asksBefore: 'Asks before first use',
+  onlineSourcesText: 'Choose which sites Find artwork can use.',
+  onlyOnLookup: 'Sites are contacted only when you start a lookup.',
+  askFirst: 'Ask first',
+  allowOpen: 'Allow…',
   stopAllowing: 'Stop allowing',
   stopAllowingLabel: (site: string) => `Stop allowing ${site}`,
   allowLabel: (site: string) => `Allow ${site}`,

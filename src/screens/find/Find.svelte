@@ -39,6 +39,11 @@
     <Setup
       games={place.games}
       scope={place.scope ?? 'ticked'}
+      before={place.kinds}
+      onsettings={(page, kinds) => {
+        app.place = { ...place, kinds }
+        app.go({ name: 'settings', page, back: true })
+      }}
       onstarted={() => {
         choosing = false
         early = false

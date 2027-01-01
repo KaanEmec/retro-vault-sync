@@ -1,101 +1,74 @@
 <script lang="ts">
+  import { onMount, tick } from 'svelte'
   import { api } from '../../lib/api'
-  import { app, type Theme } from '../../lib/app.svelte'
-  import { bytes, dateTime } from '../../lib/format'
+  import { app, type Place, type SettingsPage } from '../../lib/app.svelte'
+  import type { IconName } from '../../lib/icons'
   import { text } from '../../lib/text'
-  import type { Backup, VaultStorage } from '../../lib/types'
+  import type { VaultStorage } from '../../lib/types'
   import Button from '../../parts/Button.svelte'
-  import Dialog from '../../parts/Dialog.svelte'
-  import Info from '../../parts/Info.svelte'
-  import Notice from '../../parts/Notice.svelte'
-  import Progress from '../../parts/Progress.svelte'
-  import Row from '../../parts/Row.svelte'
-  import Select from '../../parts/Select.svelte'
-  import Backups from '../start/Backups.svelte'
-  import RestoreBackup from '../start/RestoreBackup.svelte'
   import Icon from '../../parts/Icon.svelte'
+  import Select from '../../parts/Select.svelte'
+  import Stamp from '../../parts/Stamp.svelte'
   import { find } from '../find/words'
   import About from './About.svelte'
+  import Appearance from './Appearance.svelte'
   import Databases from './Databases.svelte'
+  import Maintenance from './Maintenance.svelte'
   import OnlineSources from './OnlineSources.svelte'
+  import VaultPage from './VaultPage.svelte'
+
+  /** Settings: six pages, one at a time. */
+  let { place }: { place: Extract<Place, { name: 'settings' }> } = $props()
 
   const words = text.settings
-  const links = [
-    ['storage', words.vault, 'drive'],
-    ['databases', text.gameDatabase.titles, 'stack'],
-    ['sources', find.onlineSources, 'network'],
-    ['appearance', words.appearance, 'moon'],
-    ['maintenance', words.maintenance, 'settings'],
-  ] as const
-
-  function jump(id: string) {
-    const heading = document.getElementById(id)
-    heading?.focus({ preventScroll: true })
-    heading?.scrollIntoView({ block: 'start' })
-  }
-  const themes: Theme[] = ['system', 'light', 'dark']
+  const groups: { name: string; pages: [SettingsPage, string, IconName][] }[] = [
+    {
+      name: words.groups.library,
+      pages: [
+        ['vault', words.vault, 'drive'],
+        ['databases', text.gameDatabase.titles, 'stack'],
+        ['sources', find.onlineSources, 'network'],
+      ],
+    },
+    {
+      name: words.groups.application,
+      pages: [
+        ['appearance', words.appearance, 'moon'],
+        ['maintenance', words.maintenance, 'settings'],
+        ['about', words.about, 'doc'],
+      ],
+    },
+  ]
+  const page = $derived(place.page ?? 'vault')
 
   // Settings is only reachable with an open vault.
   const vault = $derived(app.vault?.state === 'open' ? app.vault.vault : null)
-  let storage = $state.raw<VaultStorage | null>(null)
-  let dialog = $state<'restore' | 'move' | 'rebuild' | 'json' | 'about' | null>(null)
-  let restoring = $state.raw<Backup | null>(null)
-  /** Set while search and thumbnails are rebuilt. */
-  let rebuilding = $state.raw<{ done: number; total: number } | null>(null)
-  let done = $state('')
-
-  const latest = $derived(storage?.backups.find((backup) => !backup.beforeRestore))
-  const close = () => (dialog = null)
-
+  let storage = $state.raw<VaultStorage | null | undefined>(null)
   $effect(() => {
     // The summary changes with the library and with the vault.
     void app.summary
     api.vaultStorage().then(
       (answer) => (storage = answer),
-      (error) => app.fail(error),
+      (error) => {
+        storage = undefined
+        app.fail(error)
+      },
     )
   })
 
-  async function attempt(work: () => Promise<void>) {
-    try {
-      await work()
-    } catch (error) {
-      app.fail(error)
-    }
+  let body: HTMLElement | undefined = $state()
+  /** The heading of the page gets the focus, so that it is read and Tab goes on from there. */
+  async function arrive() {
+    await tick()
+    if (body) body.scrollTop = 0
+    body?.querySelector<HTMLElement>('h3')?.focus()
   }
+  // A link that leads to one page, such as from Find artwork.
+  onMount(() => void (place.page && arrive()))
 
-  const rebuild = () =>
-    attempt(async () => {
-      done = ''
-      rebuilding = { done: 0, total: 0 }
-      let stop = () => {}
-      try {
-        stop = await api.onTaskProgress((progress) => {
-          if (progress.task === 'rebuild' && rebuilding) rebuilding = progress
-        })
-        await api.rebuildSearch()
-        done = words.rebuilt
-      } finally {
-        stop()
-        rebuilding = null
-        close()
-      }
-    })
-
-  const saveJson = () =>
-    attempt(async () => {
-      close()
-      done = ''
-      const path = await api.pickSaveFile(words.jsonTitle, 'retro-vault.json')
-      if (!path) return
-      await api.exportJson(path)
-      done = words.jsonSaved
-    })
-
-  /** Closing the dialog of a running rebuild stops it. */
-  function closeRebuild() {
-    if (rebuilding) void attempt(() => api.cancelTask('rebuild'))
-    else close()
+  /** The way back stays with the place, also from another page. */
+  function choose(page: SettingsPage) {
+    app.place = { ...place, page }
   }
 </script>
 
@@ -103,190 +76,240 @@
   <div class="settings">
     <div class="index">
       <h2>{words.title}</h2>
-      <div class="links">
-        {#each links as [id, label, icon] (id)}
-          <button type="button" onclick={() => jump(id)}>
-            <Icon name={icon} />{label}
-          </button>
+      <nav aria-label={words.pages}>
+        {#each groups as group (group.name)}
+          <p class="kicker">{group.name}</p>
+          {#each group.pages as [id, label, icon] (id)}
+            <button
+              type="button"
+              aria-current={page === id ? 'page' : undefined}
+              onclick={() => {
+                choose(id)
+                void arrive()
+              }}
+            >
+              <Icon name={icon} size={17} />{label}
+            </button>
+          {/each}
         {/each}
+      </nav>
+      <div class="picker">
+        <!-- The focus stays here, since the arrow keys may go through several pages. -->
+        <Select
+          label={words.page}
+          value={page}
+          options={groups.flatMap((group) =>
+            group.pages.map(([value, label]) => ({ value, label, group: group.name })),
+          )}
+          onchoose={choose}
+        />
+      </div>
+      <div class="vault">
+        <Stamp icon="drive" />
+        <div>
+          <b>{vault.name}</b>
+          {#if storage}<small>{words.available(storage.freeBytes)}</small>{/if}
+        </div>
       </div>
     </div>
-    <div class="page">
-      <div class="heading">
-        <div>
-          <h3 id="storage" tabindex="-1">{words.vault}</h3>
-          <p>{vault.name} · {vault.path}</p>
-        </div>
-        <Button icon="folder" onclick={() => app.go({ name: 'start' })}>{words.openOther}</Button>
-      </div>
-      <section class="storage">
-        {#if storage}
-          <Info name={words.size} value={bytes(storage.bytes)} />
-          <Info name={words.free} value={bytes(storage.freeBytes)} />
-          <Info name={words.lastBackup} value={latest ? dateTime(latest.madeAt) : words.noBackup} />
+    <div class="body" bind:this={body}>
+      <div class="sheet">
+        {#if place.back}
+          <div class="back">
+            <Button kind="link" icon="prev" onclick={() => app.back()}>{words.backToTask}</Button>
+          </div>
         {/if}
-        <Notice icon="shield" title={words.backupsTitle} text={words.backupsText} />
-        <Row
-          icon="undo"
-          title={words.restore}
-          text={words.restoreText}
-          disabled={!storage?.backups.length}
-          onclick={() => (dialog = 'restore')}
-        />
-        <Row
-          icon="folder"
-          title={words.showFolder}
-          text={words.showFolderText}
-          onclick={() => attempt(() => api.showFolder(vault.path))}
-        />
-        <Row
-          icon="drive"
-          title={words.move}
-          text={words.moveText}
-          onclick={() => (dialog = 'move')}
-        />
-      </section>
-      <Databases />
-      <OnlineSources />
-      <section class="part">
-        <h3 id="appearance" tabindex="-1">{words.appearance}</h3>
-        <Select
-          label={words.theme}
-          value={app.theme}
-          options={themes.map((value) => ({ value, label: words.themes[value] }))}
-          onchoose={(theme) => app.setTheme(theme)}
-        />
-      </section>
-      <section class="part">
-        <h3 id="maintenance" tabindex="-1">{words.maintenance}</h3>
-        {#if done}<Notice icon="verified" tone="good" role="status" title={done} />{/if}
-        <Row
-          icon="refresh"
-          title={words.rebuild}
-          text={words.rebuildText}
-          onclick={() => (dialog = 'rebuild')}
-        />
-        <Row
-          icon="doc"
-          title={words.json}
-          text={words.jsonText}
-          onclick={() => (dialog = 'json')}
-        />
-        <Row
-          icon="shield"
-          title={words.about}
-          text={words.aboutText}
-          onclick={() => (dialog = 'about')}
-        />
-      </section>
+        {#if page === 'vault'}
+          <VaultPage {vault} {storage} />
+        {:else if page === 'sources'}
+          <OnlineSources />
+        {:else if page === 'appearance'}
+          <Appearance />
+        {:else if page === 'about'}
+          <About />
+        {/if}
+        <Databases shown={page === 'databases'} />
+        <Maintenance shown={page === 'maintenance'} />
+      </div>
     </div>
   </div>
-
-  {#if restoring}
-    <RestoreBackup vaultPath={vault.path} backup={restoring} onclose={() => (restoring = null)} />
-  {:else if dialog === 'restore' && storage}
-    <Dialog title={words.restore} onclose={close}>
-      <Backups
-        backups={storage.backups}
-        onchoose={(backup) => {
-          close()
-          restoring = backup
-        }}
-      />
-    </Dialog>
-  {:else if dialog === 'move'}
-    <Dialog title={words.moveTitle} onclose={close}>
-      <p>{words.moveSteps(vault.path)}</p>
-    </Dialog>
-  {:else if dialog === 'rebuild'}
-    <Dialog title={words.rebuildTitle} onclose={closeRebuild}>
-      <p>{words.rebuildExplain}</p>
-      {#if rebuilding}
-        <Progress label={words.rebuilding} value={rebuilding.done} total={rebuilding.total} />
-      {/if}
-      {#snippet actions()}
-        <Button onclick={closeRebuild}>{text.common.cancel}</Button>
-        <Button kind="primary" icon="refresh" disabled={!!rebuilding} onclick={rebuild}>
-          {words.rebuildStart}
-        </Button>
-      {/snippet}
-    </Dialog>
-  {:else if dialog === 'json'}
-    <Dialog title={words.jsonTitle} onclose={close}>
-      <p>{words.jsonExplain}</p>
-      {#snippet actions()}
-        <Button onclick={close}>{text.common.cancel}</Button>
-        <Button kind="primary" icon="export" onclick={saveJson}>{words.jsonSave}</Button>
-      {/snippet}
-    </Dialog>
-  {:else if dialog === 'about'}
-    <About onclose={close} />
-  {/if}
 {/if}
 
 <style>
   .settings {
-    display: flex;
-    min-height: 0;
+    display: grid;
+    grid-template-columns: clamp(210px, 19.8vw, 262px) minmax(0, 1fr);
     flex: 1;
+    min-height: 0;
   }
   .index {
-    background: var(--bar);
-    width: clamp(208px, 19vw, 252px);
-    padding: var(--pad);
-    border-right: 1px solid var(--line);
+    display: flex;
+    flex-direction: column;
+    padding: 23px 12px 14px;
     overflow: auto;
+    background: var(--bar);
+    border-right: 1px solid var(--line);
   }
-  .links {
+  h2 {
+    margin: 0 10px 12px;
+  }
+  nav {
     display: grid;
-    gap: 4px;
-    margin: 18px -6px 0;
+    gap: 3px;
   }
-  .links button {
+  .kicker {
+    margin: 9px 12px 4px;
+  }
+  button + .kicker {
+    margin-top: 23px;
+  }
+  nav button {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 40px;
+    padding: 8px 12px;
+    text-align: left;
+  }
+  nav button > :global(svg) {
+    color: var(--muted);
+  }
+  nav button[aria-current] {
+    color: var(--accent);
+    background: var(--tint);
+    box-shadow: inset 3px 0;
+    font-weight: 630;
+  }
+  nav button[aria-current] > :global(svg) {
+    color: inherit;
+  }
+  .picker {
+    display: none;
+  }
+  .vault {
     display: flex;
     align-items: center;
     gap: 10px;
-    text-align: left;
-    min-height: var(--control);
-    padding: 6px 9px;
+    margin: auto 7px 0;
+    padding-top: 14px;
+    border-top: 1px solid var(--line);
   }
-  .links :global(svg) {
-    color: var(--accent);
+  .vault small {
+    display: block;
   }
-  .page {
-    padding-inline: max(var(--panel), (100% - clamp(208px, 19vw, 252px) - 880px)/2);
+  .body {
+    position: relative;
+    min-height: 0;
+    overflow: auto;
+    scrollbar-gutter: stable;
   }
-  .page :global(h3[tabindex]) {
-    font-size: 19px;
-    font-weight: 620;
-    letter-spacing: -0.015em;
-    margin-bottom: 10px;
-    scroll-margin-top: var(--panel);
+  .sheet {
+    width: min(100%, 920px);
+    margin: auto;
+    padding: clamp(24px, 4.5vh, 48px) clamp(20px, 3vw, 42px) 34px;
   }
-  .heading h3 {
-    margin-bottom: 0;
+  .back {
+    margin-bottom: 8px;
   }
-  .page :global(.part) {
-    padding-top: var(--panel);
-    margin-top: var(--panel);
+  /* What the pages share. */
+  .sheet :global {
+    .heading {
+      margin-bottom: 24px;
+      flex-wrap: wrap;
+    }
+    h3 {
+      font-size: 24px;
+      font-weight: 650;
+      letter-spacing: -0.035em;
+      line-height: 1.25;
+    }
+    h4 {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 640;
+      letter-spacing: -0.018em;
+    }
+    section {
+      margin-top: 27px;
+    }
+    section > h4 {
+      margin-bottom: 10px;
+    }
+    .hint {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      margin-top: 14px;
+      font-size: 12.5px;
+      line-height: 1.5;
+      color: var(--muted);
+    }
+    .hint svg {
+      margin-top: 1px;
+      color: var(--accent);
+    }
   }
-  @media (max-width: 720px) {
+  @media (max-width: 1050px) {
     .settings {
+      grid-template-columns: 202px minmax(0, 1fr);
+    }
+  }
+  @media (max-width: 900px) {
+    .settings {
+      display: flex;
       flex-direction: column;
     }
     .index {
-      width: auto;
+      flex: none;
+      flex-direction: row;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px 14px;
+      padding: 8px clamp(14px, 3vw, 42px);
       border-right: none;
       border-bottom: 1px solid var(--line);
-      max-height: 28vh;
     }
-    .links {
-      display: flex;
-      overflow-x: auto;
-      margin-top: 6px;
+    h2 {
+      margin: 0;
+      font-size: 17px;
     }
-    .links button {
-      flex: none;
+    nav {
+      display: none;
+    }
+    .picker {
+      display: block;
+      flex: 1 1 180px;
+      max-width: 320px;
+    }
+    .vault {
+      margin: 0 0 0 auto;
+      padding: 0;
+      border: none;
+    }
+    .body {
+      flex: 1;
+    }
+  }
+  @media (max-width: 640px) {
+    .vault {
+      display: none;
+    }
+    .sheet {
+      padding: 18px 14px 24px;
+    }
+    .sheet :global(.heading) {
+      margin-bottom: 15px;
+    }
+    .sheet :global(h3) {
+      font-size: 21px;
+    }
+  }
+  @media (max-height: 490px) {
+    .sheet {
+      padding-top: 14px;
+    }
+    .sheet :global(.heading) {
+      margin-bottom: 12px;
     }
   }
 </style>
