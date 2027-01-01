@@ -185,7 +185,7 @@
   [role='option'] {
     cursor: pointer;
   }
-  [role='option']:hover {
+  [role='option']:not(.on):hover {
     background: var(--bar);
   }
   .on {

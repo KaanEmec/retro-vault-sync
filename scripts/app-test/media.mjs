@@ -6,7 +6,7 @@
 
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { check, click, digests, files, pick, png, see, sha256, shown, text, withApp, writeLibrary } from './driver.mjs'
+import { check, click, digests, files, pick, png, see, sha256, shown, stat, text, withApp, writeLibrary } from './driver.mjs'
 
 const [app, work] = process.argv.slice(2)
 const [first, second, vault] = ['first', 'second', 'vault'].map(name => path.join(work, name))
@@ -46,10 +46,13 @@ await withApp(app, async () => {
   await click('^Media and details for games I have')
   check('the rule is Fill gaps only', (await text()).includes('Fill gaps only'))
   await click('^Continue$')
-  await see('2 games get media and details')
+  await see('Rule guide')
+  await click('^Review import$')
+  await see('2 games you already have')
   summary = {
-    files: await shown('pictures, videos and manuals'),
-    details: await shown('missing details? filled in'),
+    games: await stat('New games'),
+    files: await stat('Media files'),
+    details: await stat('Details'),
     away: await shown('isn’t in your vault$'),
   }
   check('nothing is replaced', (await text()).includes('Nothing you have is replaced.'))
@@ -57,8 +60,8 @@ await withApp(app, async () => {
   await see('2 games of your vault updated', 60)
 })
 
-check(`the summary said 1 picture, 1 detail, 1 game not in the vault: ${JSON.stringify(summary)}`,
-  summary.files === 1 && summary.details === 1 && summary.away === 1)
+check(`the summary said no game, 1 picture, 1 detail, 1 game not in the vault: ${JSON.stringify(summary)}`,
+  summary.games === 0 && summary.files === 1 && summary.details === 1 && summary.away === 1)
 check('no game and no game file came', digests(path.join(vault, 'roms')) === games)
 const added = files(path.join(vault, 'media')).filter(file => !mediaBefore.includes(file))
 check(`the vault has the one new cover: ${added}`, added.length === summary.files &&

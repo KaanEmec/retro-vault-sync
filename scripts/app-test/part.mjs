@@ -4,7 +4,7 @@
 // node part.mjs <app> <empty work folder with vault/>
 
 import path from 'node:path'
-import { check, click, digests, files, pick, png, see, sha256, shown, tick, withApp, writeLibrary } from './driver.mjs'
+import { check, click, digests, files, pick, png, see, sha256, shown, stat, tick, withApp, writeLibrary } from './driver.mjs'
 
 const [app, work] = process.argv.slice(2)
 const source = path.join(work, 'source')
@@ -34,13 +34,13 @@ await withApp(app, async () => {
   await tick('^Select Game Boy Advance$')
   await see('2 games selected')
   await click('^Continue$')
-  await see('2 games ready to import')
-  summary = { systems: await shown('^\\d+ systems?$'), files: await shown('pictures, videos and manuals') }
+  await see('Nothing is copied yet.')
+  summary = { games: await stat('New games'), systems: await shown('^\\d+ systems?$'), files: await stat('Media files') }
   await click('^Start import$')
   await see('2 games imported and checked', 60)
 })
 
-check('the summary named 1 system and 1 picture', summary.systems === 1 && summary.files === 1)
+check('the summary named 2 games, 1 system and 1 picture', summary.games === 2 && summary.systems === 1 && summary.files === 1)
 const roms = files(path.join(vault, 'roms'))
 check(`the vault has only the two chosen games: ${roms}`, roms.join() === ['gba/Comet.gba', 'gba/Kite.gba'].join())
 for (const game of roms) {

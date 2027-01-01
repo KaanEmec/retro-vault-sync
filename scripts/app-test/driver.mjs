@@ -234,4 +234,8 @@ export async function shown(pattern) {
   return Number(line.match(/\d[\d,]*/)[0].replace(/,/g, ''))
 }
 
+// A number of the review of an import, such as "Media files".
+export const stat = name => js(`const at = [...document.querySelectorAll('dt')].find(dt => dt.textContent === arguments[0])
+  return at ? Number(at.nextElementSibling.textContent.replace(/,/g, '')) : null`, name)
+
 export const isOff = pattern => js(`${FIND}; return Boolean(hit?.disabled)`, pattern, 'button')
