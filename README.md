@@ -49,7 +49,7 @@ To work on the window alone, `npm run dev` shows it with invented games at http:
 Ask in the [issues on GitHub](https://github.com/KaanEmec/retro-vault-sync/issues). These places in the app help too:
 
 - An import and an export each keep a report. It says what was left out and why, and Activity shows it again later.
-- Needs attention lists missing files, unsure matches and pictures without a game.
+- Needs attention lists missing files, unsure matches and pictures without a game. It answers what it can tell by itself, and one answer can go to many lines at once.
 - [Supported devices and frontends](docs/devices.md) has the steps for each device.
 
 ## Contribute
