@@ -273,8 +273,11 @@ fn a_source_from_before_choices_were_remembered_remembers_them_after_migrating()
 /// Version 1.0 had the first two steps of the catalog.
 #[test]
 fn a_vault_from_1_0_keeps_every_game_edit_and_link() {
-    let catalog = Catalog::prepare(Connection::open_in_memory().unwrap()).unwrap();
-    catalog.migrate_with(&MIGRATIONS[..2]).unwrap();
+    // Filled by today's code, then copied into the tables of 1.0.
+    let dir = tempfile::tempdir().unwrap();
+    let filled = dir.path().join("filled.sqlite");
+    let catalog = Catalog::prepare(Connection::open(&filled).unwrap()).unwrap();
+    catalog.migrate().unwrap();
     let file = |kind, path: &str| listed_file(&catalog, kind, path, 1);
     let source = catalog.add_source("es-de", None, "/games").unwrap();
     let mut comet = game("snes", "Comet");
@@ -300,20 +303,29 @@ fn a_vault_from_1_0_keeps_every_game_edit_and_link() {
     catalog.add_system_use(bios, &use_).unwrap();
     catalog.execute("INSERT INTO games DEFAULT VALUES", []).unwrap();
     catalog.start_operation(OperationKind::Import, "/cards/one", "es-de", &"plan").unwrap();
+    drop(catalog);
 
+    let catalog = Catalog::prepare(Connection::open_in_memory().unwrap()).unwrap();
+    catalog.migrate_with(&MIGRATIONS[..2]).unwrap();
     let names = |sql: &str| -> Vec<String> { catalog.rows(sql, [], |r| r.get(0)).unwrap() };
     let tables = names(
         "SELECT name FROM sqlite_schema WHERE type = 'table' AND sql NOT LIKE '%VIRTUAL%'
          AND name NOT LIKE 'search%' AND name NOT LIKE 'sqlite%' ORDER BY name",
     );
-    // Each table with the columns that it has now, as JSON.
-    let selects: Vec<String> = tables
-        .iter()
-        .map(|table| {
-            let columns = names(&format!("SELECT name FROM pragma_table_info('{table}')"));
-            format!("SELECT json_array('{table}', {0}) FROM {table} ORDER BY 1", columns.join(", "))
-        })
-        .collect();
+    catalog.execute("PRAGMA foreign_keys = OFF", []).unwrap();
+    catalog.execute("ATTACH ?1 AS filled", [filled.to_str()]).unwrap();
+    // Each table with the columns that 1.0 has, as JSON.
+    let mut selects = Vec::new();
+    for table in &tables {
+        let columns = names(&format!("SELECT name FROM pragma_table_info('{table}', 'main')"));
+        let columns = columns.join(", ");
+        let copy =
+            format!("INSERT INTO main.{table} ({columns}) SELECT {columns} FROM filled.{table}");
+        catalog.execute(&copy, []).unwrap();
+        selects
+            .push(format!("SELECT json_array('{table}', {columns}) FROM main.{table} ORDER BY 1"));
+    }
+    catalog.execute("DETACH filled", []).unwrap();
     let all = || selects.iter().flat_map(|sql| names(sql)).collect::<Vec<_>>();
     let before = all();
     let has = |table: &str| before.iter().any(|row| row.starts_with(&format!("[\"{table}\"")));
