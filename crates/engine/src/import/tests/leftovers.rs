@@ -98,7 +98,7 @@ fn a_game_whose_own_name_ends_so_keeps_its_picture() {
 fn a_picture_of_a_game_that_is_not_here_says_what_it_shows() {
     let dir = card(&[("images/Comet-marquee.png", 1)]);
     let (_dir, vault) = vault();
-    assert_eq!(import(&vault, &read(dir.path())).questions, 1);
+    assert_eq!(import_keeping(&vault, &read(dir.path())).questions, 1);
     let Proposal::Media(media) = &open(&vault)[0].proposal else { panic!("a picture") };
     assert_eq!(media.kind, MediaType::Logo);
     assert_eq!(certain(&vault).unwrap(), 0);
@@ -174,7 +174,7 @@ fn deleted_artwork_goes_to_the_bin_and_no_import_asks_about_it_again() {
     let dir = card(&[("images/Comet-image.png", 1), ("images/Comet-thumb.png", 2)]);
     write(dir.path(), "ROMs/nes/images/Tide-thumb.png", &png(9, 9, [3, 0, 0]));
     let (_dir, vault) = vault();
-    import(&vault, &read(dir.path()));
+    import_keeping(&vault, &read(dir.path()));
     let asked = open(&vault);
     assert_eq!(asked.len(), 3);
     let file = |question: &Question| {
@@ -200,7 +200,7 @@ fn deleted_artwork_goes_to_the_bin_and_no_import_asks_about_it_again() {
 
     // The source still has them, and one that is new.
     write(dir.path(), "ROMs/nes/images/Reef-thumb.png", &png(9, 9, [4, 0, 0]));
-    assert_eq!(import(&vault, &read(dir.path())).questions, 1);
+    assert_eq!(import_keeping(&vault, &read(dir.path())).questions, 1);
     assert_eq!(open(&vault).len(), 1);
     // With its game it comes in.
     write(dir.path(), "ROMs/nes/Comet.nes", &rom::gb(7));
@@ -213,7 +213,7 @@ fn deleted_artwork_goes_to_the_bin_and_no_import_asks_about_it_again() {
 fn without_a_bin_no_artwork_is_deleted() {
     let dir = card(&[("images/Comet-thumb.png", 1)]);
     let (_dir, mut vault) = vault();
-    import(&vault, &read(dir.path()));
+    import_keeping(&vault, &read(dir.path()));
     vault.bin = |_| Err(std::io::Error::other("no bin"));
     let asked = open(&vault);
     assert!(crate::manage::remove_artwork(&vault, &[asked[0].id]).is_err());
@@ -241,7 +241,166 @@ fn a_second_import_of_the_source_places_what_an_earlier_version_asked_about() {
     vault.catalog.ask(&question).unwrap();
     import(&vault, &read(dir.path()));
     assert_eq!(kinds(&vault, 0), [(MediaType::Logo, true)]);
-    assert_eq!(certain(&vault).unwrap(), 1);
-    settle(&vault).unwrap();
+    assert!(open(&vault).is_empty(), "a game shows it now");
+}
+
+/// What the game of this console with this file has.
+fn media_of(vault: &Vault, system: &str, file: &str) -> Vec<(MediaType, bool)> {
+    let of = |r: &Release| r.system == system && r.entry().unwrap().name == file;
+    let position = releases(vault).iter().position(of);
+    kinds(vault, position.unwrap_or_else(|| panic!("no {system}/{file}")))
+}
+
+fn games(files: &[(&str, &[u8])]) -> TempDir {
+    let dir = tempdir().unwrap();
+    fixtures::tree(dir.path(), files);
+    dir
+}
+
+#[test]
+fn artwork_of_missing_games_is_one_choice_and_stays_out_unless_it_is_wanted() {
+    let dir = card(&[("covers/Orbit.png", 1)]);
+    for game in 0..40u8 {
+        let path = format!("ROMs/nes/images/Lost {game}-thumb.png");
+        write(dir.path(), &path, &png(8, 8, [game, 9, 9]));
+    }
+    let source = read(dir.path());
+    let (_dir, vault) = vault();
+    let plan = planned(&source, &Choices::default(), Some(&vault));
+    assert_eq!((plan.unmatched.files, plan.media[0].files), (40, 1));
+    assert!(plan.unmatched.bytes > 0 && plan.blockers.is_empty(), "nothing has to be answered");
+    let wanted = planned(&source, &keeping(), Some(&vault));
+    assert_eq!((wanted.unmatched, wanted.media[0].files), (plan.unmatched, 41));
+    assert_eq!(wanted.needed_bytes, plan.needed_bytes + plan.unmatched.bytes);
+
+    let report = import(&vault, &source);
+    assert_eq!((report.questions, report.files_written, report.artwork_left_out), (0, 2, 40));
+    assert!(!remembered(&source, &vault).unwrap().keep_unmatched);
+
+    let report = import_keeping(&vault, &source);
+    assert_eq!((report.questions, report.files_written, report.artwork_left_out), (40, 40, 0));
+    // The next import starts with that answer, and the vault has all of it.
+    let choices = remembered(&source, &vault).unwrap();
+    assert!(choices.keep_unmatched);
+    assert_eq!(planned(&source, &choices, Some(&vault)).unmatched.files, 0);
+    // A part or media for games that are here bring none of it, so nothing is said.
+    let media = Choices { no_new_games: true, ..Choices::default() };
+    assert_eq!(planned(&source, &media, None).unmatched.files, 0);
+}
+
+#[test]
+fn kept_artwork_is_linked_when_its_game_arrives_and_undo_lets_it_wait_again() {
+    let dir = card(&[("images/Comet-thumb.png", 1), ("images/Comet-marquee.png", 2)]);
+    let (_dir, vault) = vault();
+    import_keeping(&vault, &read(dir.path()));
+    let asked = open(&vault);
+    assert_eq!(asked.len(), 2);
+    // Ignored artwork was kept too.
+    vault.catalog.answer(&[asked[1].id], QuestionState::Ignored).unwrap();
+
+    // The same name on another console is another game.
+    let other = games(&[("gb/Comet.gb", &rom::gb(5))]);
+    assert_eq!(import(&vault, &read(other.path())).artwork_linked, 0);
+    assert_eq!((media_of(&vault, "gb", "Comet.gb"), certain(&vault).unwrap()), (vec![], 0));
+
+    let own = games(&[("nes/Comet.nes", &rom::gb(6))]);
+    assert_eq!(import(&vault, &read(own.path())).artwork_linked, 2);
+    use MediaType::*;
+    assert_eq!(media_of(&vault, "nes", "Comet.nes"), [(Cover, true), (Logo, true)]);
     assert!(open(&vault).is_empty());
+    assert!(vault.catalog.questions(QuestionState::Ignored).unwrap().is_empty());
+
+    let seen = undo_preview(&vault).unwrap().unwrap();
+    undo(&vault, &seen).unwrap();
+    assert_eq!(open(&vault), asked[..1]);
+    assert_eq!(vault.catalog.questions(QuestionState::Ignored).unwrap().len(), 1);
+    for question in &asked {
+        let Proposal::Media(media) = &question.proposal else { panic!("a picture") };
+        let file = &vault.catalog.files(&[media.file]).unwrap()[0];
+        assert!(vault.resolve(&file.path).unwrap().is_file());
+    }
+}
+
+#[test]
+fn artwork_without_a_console_is_linked_only_by_the_name_of_an_arcade_set() {
+    let pictures = games(&[
+        ("shelf/orbitk.png", &png(8, 8, [1, 0, 0])),
+        ("shelf/Comet.png", &png(8, 8, [2, 0, 0])),
+    ]);
+    let roms = games(&[("nes/Reef.nes", &rom::gb(1))]);
+    let (_dir, vault) = vault();
+    import_keeping(&vault, &read_with(roms.path(), Some(pictures.path()), &[]));
+    assert_eq!(open(&vault).len(), 2);
+
+    let set = fixtures::zip(&[("a", b"a")]);
+    let more = games(&[("arcade/orbitk.zip", &set), ("nes/Comet.nes", &rom::gb(2))]);
+    assert_eq!(import(&vault, &read(more.path())).artwork_linked, 1);
+    assert_eq!(media_of(&vault, "arcade", "orbitk.zip"), [(MediaType::Cover, true)]);
+    assert!(media_of(&vault, "nes", "Comet.nes").is_empty());
+    assert_eq!((open(&vault).len(), certain(&vault).unwrap()), (1, 0), "the person decides");
+}
+
+#[test]
+fn artwork_finds_a_game_that_came_from_another_source_also_after_it_was_deleted() {
+    let set = fixtures::zip(&[("a", b"a")]);
+    let pictures = games(&[
+        ("nes/Reef.nes", &rom::gb(1)),
+        ("arcade/media/covers/orbitk.png", &png(8, 8, [1, 0, 0])),
+        ("nes/media/covers/Comet.png", &png(8, 8, [2, 0, 0])),
+    ]);
+    let (_dir, vault) = vault();
+    import_keeping(&vault, &read(pictures.path()));
+    let ids = Vec::from_iter(open(&vault).iter().map(|question| question.id));
+    assert_eq!(ids.len(), 2);
+    crate::manage::remove_artwork(&vault, &ids).unwrap();
+    let more = games(&[("arcade/orbitk.zip", &set), ("nes/Comet.nes", &rom::gb(2))]);
+    import(&vault, &read(more.path()));
+    assert!(media_of(&vault, "arcade", "orbitk.zip").is_empty());
+
+    // Its own source again, without asking for artwork of missing games.
+    let source = read(pictures.path());
+    let plan = planned(&source, &Choices::default(), Some(&vault));
+    assert_eq!((plan.unmatched.files, plan.media[0].files), (0, 2));
+    let report = import(&vault, &source);
+    assert_eq!((report.artwork_linked, report.questions, report.artwork_left_out), (2, 0, 0));
+    assert_eq!(media_of(&vault, "arcade", "orbitk.zip"), [(MediaType::Cover, true)]);
+    assert_eq!(media_of(&vault, "nes", "Comet.nes"), [(MediaType::Cover, true)]);
+
+    let seen = undo_preview(&vault).unwrap().unwrap();
+    assert_eq!(seen.games_changed, 2);
+    undo(&vault, &seen).unwrap();
+    assert!(media_of(&vault, "nes", "Comet.nes").is_empty());
+}
+
+#[test]
+fn a_game_that_has_a_cover_gets_no_second_one_from_a_source_without_it() {
+    let (_dir, vault) = vault();
+    let first = games(&[
+        ("nes/Comet.nes", &rom::gb(2)),
+        ("nes/media/covers/Comet.png", &png(8, 8, [1, 0, 0])),
+    ]);
+    import(&vault, &read(first.path()));
+    let second = games(&[
+        ("nes/Reef.nes", &rom::gb(1)),
+        ("nes/media/covers/Comet.png", &png(8, 8, [2, 0, 0])),
+        ("nes/media/screenshots/Comet.png", &png(8, 8, [3, 0, 0])),
+    ]);
+    let report = import_keeping(&vault, &read(second.path()));
+    assert_eq!((report.artwork_linked, report.questions, report.files_written), (1, 0, 2));
+    use MediaType::*;
+    assert_eq!(media_of(&vault, "nes", "Comet.nes"), [(Cover, true), (Screenshot, true)]);
+    // Beside the main one when the person wants all.
+    let all = Choices {
+        overwrite: Overwrite { all: Rule::Overwrite, ..Overwrite::default() },
+        ..keeping()
+    };
+    let both = [(Cover, false), (Cover, true), (Screenshot, true)];
+    start(&vault, &read(second.path()), &all, &()).unwrap();
+    assert_eq!(media_of(&vault, "nes", "Comet.nes"), both);
+    // One that the person removed from the game stays out, and isn't asked about.
+    let comet = releases(&vault).into_iter().find(|r| r.entry().unwrap().name == "Comet.nes");
+    let other = comet.unwrap().media.into_iter().find(|m| !m.is_main).unwrap();
+    vault.catalog.remove_media(other.id).unwrap();
+    assert_eq!(start(&vault, &read(second.path()), &all, &()).unwrap().questions, 0);
+    assert_eq!(media_of(&vault, "nes", "Comet.nes"), both[1..]);
 }

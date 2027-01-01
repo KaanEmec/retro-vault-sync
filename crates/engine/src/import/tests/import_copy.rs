@@ -75,7 +75,7 @@ fn a_game_arrives_with_its_folders_details_and_covers() {
     let source = library(dir.path());
     let before = Snapshot::take(dir.path());
     let (_vault_dir, vault) = vault();
-    let report = import(&vault, &source);
+    let report = import_keeping(&vault, &source);
 
     assert!(before.diff(&Snapshot::take(dir.path())).is_empty(), "the source is untouched");
     assert_eq!((report.games_added, report.files_written, report.questions), (2, 10, 1));
@@ -218,7 +218,7 @@ fn a_crash_at_any_point_loses_no_finished_game_and_can_continue() {
     );
     let source = read(dir.path());
     let (_vault_dir, whole) = vault();
-    let expected_report = import(&whole, &source);
+    let expected_report = import_keeping(&whole, &source);
     let expected = contents(&whole);
     let before = Snapshot::take(dir.path());
 
@@ -227,7 +227,7 @@ fn a_crash_at_any_point_loses_no_finished_game_and_can_continue() {
         let (vault_dir, vault) = vault();
         let crash = StopAt::new(at, true);
         let root = vault.root().to_path_buf();
-        let choices = Choices::default();
+        let choices = keeping();
         let result =
             catch_unwind(AssertUnwindSafe(|| start(&vault, &source, &choices, &crash).unwrap()));
         if result.is_ok() {

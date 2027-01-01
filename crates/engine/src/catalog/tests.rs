@@ -260,6 +260,7 @@ fn a_source_from_before_choices_were_remembered_remembers_them_after_migrating()
     assert_eq!(catalog.remembered_choices(source).unwrap(), sources::Remembered::default());
 
     let remembered = sources::Remembered {
+        keep_unmatched: true,
         folders: [("Family picks".to_string(), Some("snes".to_string()))].into(),
         left_out: ["gb/Pebble.gb".to_string()].into(),
         artwork: [("MAME/Artwork1".to_string(), formats::model::MediaType::Cover)].into(),

@@ -34,6 +34,12 @@ pub struct Report {
     pub filled_details: usize,
     /// Details and main pictures of games of the vault that a rule or an answer replaced.
     pub replaced: usize,
+    /// Pictures, videos and manuals without a game in the source that found theirs in the vault,
+    /// or had waited there for a game that came.
+    pub artwork_linked: usize,
+    /// Those whose game isn't there and that stayed at the source, because the person didn't
+    /// ask for them.
+    pub artwork_left_out: usize,
     /// Files that were missing or changed in the vault and have their bytes back, with the
     /// game and their place.
     pub restored: Vec<ReportItem>,

@@ -61,6 +61,16 @@ fn import(vault: &Vault, source: &Source) -> Report {
     start(vault, source, &Choices::default(), &()).unwrap()
 }
 
+/// Choices that also bring artwork whose game isn't there.
+fn keeping() -> Choices {
+    Choices { keep_unmatched: true, ..Choices::default() }
+}
+
+/// Imports with them.
+fn import_keeping(vault: &Vault, source: &Source) -> Report {
+    start(vault, source, &keeping(), &()).unwrap()
+}
+
 fn start(
     vault: &Vault,
     source: &Source,

@@ -36,6 +36,9 @@ pub struct Remembered {
     /// What the pictures of a folder show that the launcher only numbers.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub artwork: BTreeMap<String, MediaType>,
+    /// Artwork whose game isn't there came along.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub keep_unmatched: bool,
 }
 
 /// The places of an imported library, for telling whether it is still there.

@@ -55,6 +55,8 @@ pub(super) struct LooseWork {
     pub path: PathBuf,
     pub kind: MediaType,
     pub release: Option<i64>,
+    /// The games of the vault that it belongs to for certain. Nothing is asked then.
+    pub owners: Vec<i64>,
     pub file: Slot,
     pub new: Vec<Ready>,
 }
@@ -154,6 +156,7 @@ impl Run<'_> {
                         count_files(&mut report, &work.new, &name);
                         report.files_identical += usize::from(work.file.is_identical());
                         report.questions += stored.brought.asked;
+                        report.artwork_linked += usize::from(stored.brought.linked > 0);
                         files.extend(stored.files);
                         changes.extend(stored.changes);
                     }
@@ -210,7 +213,13 @@ impl Run<'_> {
             let media = NewMedia::named(file, work.kind, &name, Some(self.source_id));
             // A game that shows the same bytes has answered already.
             let catalog = &self.vault.catalog;
-            let is_new = (work.release.is_some() || !catalog.is_shown(file)?)
+            for &owner in &work.owners {
+                // Beside what the game has, as with an answer to the question.
+                catalog.link_imported(owner, &media, None, &mut changes)?;
+            }
+            brought.linked = changes.added_media.len();
+            let is_new = work.owners.is_empty()
+                && (work.release.is_some() || !catalog.is_shown(file)?)
                 && ask_media(catalog, media, work.release, &mut changes)?;
             brought.asked = usize::from(is_new);
         }

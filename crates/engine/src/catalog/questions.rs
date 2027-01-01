@@ -284,10 +284,7 @@ impl Catalog {
                 for (release, media) in links {
                     self.link_media(*release, media, &mut before)?;
                 }
-                let answer = match links[..] {
-                    [] => QuestionState::Rejected,
-                    _ => QuestionState::Accepted,
-                };
+                let answer = settled_as(links);
                 before.questions.push((*question, QuestionState::Open));
                 self.execute(
                     "UPDATE questions SET state = ?2 WHERE id = ?1",
@@ -297,6 +294,31 @@ impl Catalog {
             self.remember("answers", &before)?;
             Ok(())
         })
+    }
+
+    /// The same at the end of an import, for questions in this state. Undo of the import takes
+    /// it back.
+    pub(crate) fn settle_for_import(
+        &self,
+        settled: &[(i64, Vec<(i64, NewMedia)>)],
+        state: QuestionState,
+        changes: &mut ImportChanges,
+    ) -> Result<()> {
+        if !settled.is_empty() {
+            // The person's last answers can't be undone over it.
+            self.forget_undo()?;
+        }
+        for (question, links) in settled {
+            for (release, media) in links {
+                self.link_imported(*release, media, None, changes)?;
+            }
+            changes.answered.push((*question, state));
+            self.execute(
+                "UPDATE questions SET state = ?2 WHERE id = ?1",
+                (question, settled_as(links).as_str()),
+            )?;
+        }
+        Ok(())
     }
 
     /// The started file of each game, by its console.
@@ -381,6 +403,11 @@ impl Catalog {
             Proposal::Save { copy } => self.make_newest(*copy, before),
         }
     }
+}
+
+/// The answer to a question about a picture: none of its links says that a game shows it already.
+fn settled_as(links: &[(i64, NewMedia)]) -> QuestionState {
+    if links.is_empty() { QuestionState::Rejected } else { QuestionState::Accepted }
 }
 
 /// A match by name that the person said yes to counts as their answer.

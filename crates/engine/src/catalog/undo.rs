@@ -196,6 +196,9 @@ pub(crate) struct ImportChanges {
     pub added_media: Vec<i64>,
     /// Questions that the import asked.
     pub asked: Vec<i64>,
+    /// Questions about artwork that the import answered, because its game came, and their state
+    /// before.
+    pub answered: Vec<(i64, QuestionState)>,
     /// Files that the import put into the vault.
     pub added_files: Vec<i64>,
     /// The source, with what it remembered from the import before this one.
@@ -212,6 +215,7 @@ impl ImportChanges {
         self.main_media.extend(other.main_media);
         self.added_media.extend(other.added_media);
         self.asked.extend(other.asked);
+        self.answered.extend(other.answered);
         self.added_files.extend(other.added_files);
         // What the source remembered before the import's first step.
         if self.choices.is_none() {
@@ -430,6 +434,7 @@ impl Catalog {
                     .map(|(release, kind, before, _)| (*release, *kind, *before))
                     .collect(),
                 added_media: changes.added_media.clone(),
+                questions: changes.answered.clone(),
                 ..Before::default()
             };
             self.restore(&before)?;
