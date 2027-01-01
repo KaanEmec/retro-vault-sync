@@ -39,11 +39,11 @@
   }
   input {
     width: 100%;
-    min-height: 38px;
-    padding: 8px 11px;
+    min-height: var(--control);
+    padding: 5px 10px;
     background: var(--bg);
     border: 1px solid var(--field);
-    border-radius: 7px;
+    border-radius: var(--radius);
   }
   .error {
     color: var(--bad);

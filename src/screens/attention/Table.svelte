@@ -19,7 +19,10 @@
   }
   let { rows, picked, sort, descending, onpick, onsort, onopen, onignore }: Props = $props()
   const t = text.attention
-  const ROW = 34
+  let width = $state(0)
+  const stacked = $derived(width > 0 && width < 790)
+  const compact = $derived(width > 0 && width < 540)
+  const rowHeight = $derived(stacked ? 48 : 34)
   const columns = Object.keys(t.sort) as SortKey[]
 
   let scrollTop = $state(0)
@@ -43,11 +46,12 @@
 </script>
 
 <div
-  class="table"
+  class={['table', { reduced: width < 1000, stacked, compact }]}
+  bind:clientWidth={width}
   role="table"
   aria-label={t.list}
   aria-rowcount={rows.length + 1}
-  style:--all="{(rows.length + 1) * ROW + 2}px"
+  style:--all="{rows.length * rowHeight + 36}px"
 >
   <div class="row head" role="row" aria-rowindex="1">
     <span role="columnheader">
@@ -73,7 +77,7 @@
     <span role="columnheader">{t.answerColumn}</span>
   </div>
   <div class="body" role="rowgroup">
-    <VirtualRows total={rows.length} rowHeight={ROW} bind:scrollTop onview={() => {}}>
+    <VirtualRows total={rows.length} {rowHeight} bind:scrollTop onview={() => {}}>
       {#snippet row(index: number)}
         {const line = $derived(rows[index])}
         {#if line}
@@ -82,7 +86,7 @@
             role="row"
             aria-rowindex={index + 2}
             aria-label={line.name}
-            style:height="{ROW}px"
+            style:height="{rowHeight}px"
           >
             <span role="cell">
               <Tick
@@ -92,7 +96,17 @@
                 ontick={(on, range) => tick(index, on, range)}
               />
             </span>
-            <b role="cell" class="name ellipsis" title={line.name}>{line.name}</b>
+            <b role="cell" class="name ellipsis" title={line.name}>
+              {line.name}
+              {#if stacked}
+                {const context = $derived(
+                  [systemOf(line), compact && typeName(line.type), line.detail, line.source]
+                    .filter(Boolean)
+                    .join(' · '),
+                )}
+                <small class="ellipsis" title={context}>{context}</small>
+              {/if}
+            </b>
             <span role="cell" class="type ellipsis {line.type}">{typeName(line.type)}</span>
             <span role="cell" class="system ellipsis">{systemOf(line)}</span>
             <span role="cell" class="detail ellipsis" title={line.detail}>{line.detail}</span>
@@ -134,9 +148,12 @@
     border-bottom: 1px solid color-mix(in srgb, var(--line) 72%, transparent);
     font-size: 12.5px;
   }
-  .row:hover,
-  .ticked {
+  .row:hover {
     background: var(--soft);
+  }
+  .row.ticked {
+    background: var(--tint);
+    box-shadow: inset 3px 0 var(--accent);
   }
   .row > :global(span) {
     color: var(--muted);
@@ -146,6 +163,10 @@
   }
   .name {
     font-weight: 570;
+  }
+  .name small {
+    display: block;
+    font-weight: 400;
   }
   .row > .missing {
     color: var(--bad);
@@ -183,30 +204,20 @@
   .head .active {
     color: var(--text);
   }
-  /* Less important columns go first. */
-  @media (max-width: 1180px) {
-    .row {
-      grid-template-columns: 14px minmax(0, 1.2fr) 142px 110px minmax(0, 1.6fr) 150px;
-    }
-    .row > .source {
-      display: none;
-    }
+  /* Use the width left after the rail. Move context under the name on narrow tables. */
+  .reduced .row {
+    grid-template-columns: 14px minmax(0, 1.2fr) 142px 110px minmax(0, 1.6fr) 150px;
   }
-  @media (max-width: 900px) {
-    .row {
-      grid-template-columns: 14px minmax(0, 1fr) 132px 142px;
-    }
-    .row > :is(.system, .detail) {
-      display: none;
-    }
+  .reduced .row > .source,
+  .stacked .row > :is(.system, .detail),
+  .compact .row > .type {
+    display: none;
   }
-  @media (max-width: 520px) {
-    .row {
-      grid-template-columns: 14px minmax(0, 1fr) 130px;
-      column-gap: 8px;
-    }
-    .row > .type {
-      display: none;
-    }
+  .stacked .row {
+    grid-template-columns: 14px minmax(0, 1fr) 132px 150px;
+  }
+  .compact .row {
+    grid-template-columns: 14px minmax(0, 1fr) 150px;
+    column-gap: 8px;
   }
 </style>

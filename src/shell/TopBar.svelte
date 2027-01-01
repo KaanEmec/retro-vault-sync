@@ -96,7 +96,7 @@
     align-items: center;
     flex-wrap: wrap;
     gap: 12px;
-    padding: 11px var(--pad);
+    padding: 9px var(--pad);
     background: var(--bar);
     border-bottom: 1px solid var(--line);
   }

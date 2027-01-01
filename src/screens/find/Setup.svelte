@@ -197,23 +197,25 @@
           <Notice icon="warn" tone="warn" title={find.noDatabaseTitle} text={find.noDatabaseText} />
         {/if}
         <Notice icon="shield" tone="good" title={find.keptTitle} text={find.keptText} />
-        {#if unfinished}
-          <Notice icon="warn" tone="warn" title={find.replacesTitle} text={find.replacesText} />
-        {/if}
-        <div class="actions">
-          <Button
-            kind="primary"
-            icon="search"
-            disabled={!usable || !games.length || starting}
-            onclick={start}
-          >
-            {find.start}
-          </Button>
-        </div>
       </aside>
     </div>
   {/if}
 </div>
+{#if setup}
+  <footer class="task-dock">
+    {#if unfinished}
+      <Notice icon="warn" tone="warn" title={find.replacesTitle} text={find.replacesText} />
+    {/if}
+    <Button
+      kind="primary"
+      icon="search"
+      disabled={!usable || !games.length || starting}
+      onclick={start}
+    >
+      {find.start}
+    </Button>
+  </footer>
+{/if}
 
 {#if asking}
   <Consent site={asking} onanswer={answer} onclose={() => (asking = null)} />
@@ -225,7 +227,8 @@
   .games {
     display: grid;
     gap: 7px;
-    margin-bottom: 7px;
+    margin: 0 0 7px;
+    padding: 0;
   }
   .kind {
     min-height: 30px;
@@ -246,6 +249,10 @@
   }
   .flag.good {
     color: var(--good);
+  }
+  footer :global(.notice) {
+    margin: 0;
+    flex: 1 1 220px;
   }
   .well :global(.notice) {
     margin-top: 10px;

@@ -31,7 +31,7 @@
   )
 </script>
 
-<Dialog title={words.changesTitle(changes.length)} {onclose}>
+<Dialog title={words.changesTitle(changes.length)} width={640} {onclose}>
   <p>{words.changesText(database)}</p>
   <ul aria-label={words.changesTitle(changes.length)}>
     {#each changes as change (change.questionId)}
@@ -73,10 +73,6 @@
     margin: 0 0 8px;
   }
   ul {
-    display: grid;
-    gap: 8px;
-    max-height: 360px;
-    overflow: auto;
     margin: 0 0 10px;
     padding: 0;
     list-style: none;
@@ -85,6 +81,8 @@
     display: flex;
     align-items: flex-start;
     gap: 10px;
+    padding-block: 10px;
+    border-bottom: 1px solid var(--line);
   }
   span {
     display: grid;

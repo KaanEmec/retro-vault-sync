@@ -157,6 +157,13 @@ test('results group the games, and a match by name waits for Same game or Not th
 
   // Keys answer: 1 for Same game, the arrows for another game.
   await user.click(button(/^Echo Run/))
+  const review = screen.getByRole('region', { name: 'Echo Run' })
+  review.scrollTop = 120
+  await user.keyboard('{ArrowDown}')
+  expect(button(/^Copper Ridge/)).toHaveFocus()
+  expect(review.scrollTop).toBe(0)
+  await user.keyboard('{ArrowUp}')
+  expect(button(/^Echo Run/)).toHaveFocus()
   expect(screen.getByRole('region', { name: 'Echo Run' })).toHaveTextContent('Waits in the cache')
   expect(world.game(ECHO_RUN).added ?? []).toEqual([])
   await user.keyboard('1')

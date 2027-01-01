@@ -9,6 +9,13 @@
   import Row from '../../parts/Row.svelte'
 
   const t = text.activity
+  const stateIcon = {
+    done: 'verified',
+    running: 'clock',
+    discarded: 'dash',
+    interrupted: 'warn',
+    partial: 'warn',
+  } as const
   let operations = $state.raw<Operation[] | null>(null)
 
   const load = (): Promise<unknown> =>
@@ -54,7 +61,10 @@
           onclick={() => app.go({ name: 'operation', id: operation.id })}
         >
           {#snippet end()}
-            <small>{dateTime(operation.endedAt ?? operation.startedAt)}</small>
+            <small class={operation.state}>
+              <Icon name={stateIcon[operation.state]} />
+              {dateTime(operation.endedAt ?? operation.startedAt)}
+            </small>
             <Icon name="next" />
           {/snippet}
         </Row>
@@ -64,3 +74,18 @@
     {#if operations}<p>{t.empty}</p>{/if}
   {/each}
 </div>
+
+<style>
+  small {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .done :global(svg) {
+    color: var(--good);
+  }
+  .interrupted :global(svg),
+  .partial :global(svg) {
+    color: var(--warn);
+  }
+</style>

@@ -99,7 +99,7 @@
       <p>{text.export.whereText}</p>
     </div>
   </div>
-  <div class="split">
+  <div class="split browse">
     <div>
       <Remembered />
       <div class="between">
@@ -235,20 +235,28 @@
           {/if}
         </div>
         {#if task.folders?.length && !task.refusal}<Folders folders={task.folders} />{/if}
-        <div class="actions">
-          <Button kind="link" onclick={() => (unsure = true)}>{text.export.unsure}</Button>
-          <Button kind="primary" icon="arrow" disabled={!task.chosen} onclick={() => task.review()}>
-            {text.export.review}
-          </Button>
-        </div>
+        <Button kind="link" onclick={() => (unsure = true)}>{text.export.unsure}</Button>
       </aside>
     {/if}
   </div>
 </div>
+{#if !task.chosenRemembered}
+  <footer class="task-dock">
+    {#if task.path}
+      <span class="ellipsis muted" title={task.path}>{task.path}</span>
+    {/if}
+    <Button kind="primary" icon="arrow" disabled={!task.chosen} onclick={() => task.review()}>
+      {text.export.review}
+    </Button>
+  </footer>
+{/if}
 <RememberedDialogs />
 {#if unsure}<Unsure {software} onclose={() => (unsure = false)} />{/if}
 
 <style>
+  .task-dock span {
+    flex: 1;
+  }
   .between .kicker {
     margin-bottom: 0;
   }

@@ -50,3 +50,9 @@
     {#if typed && !games.length}{t.noGame}{:else if more}{t.moreGames(more)}{/if}
   </p>
 </section>
+
+<style>
+  h3 {
+    margin-bottom: 8px;
+  }
+</style>

@@ -106,12 +106,7 @@
               value={latest ? dateTime(latest.madeAt) : words.noBackup}
             />
           {/if}
-          <Row
-            icon="folder"
-            title={words.showFolder}
-            text={words.showFolderText}
-            onclick={() => attempt(() => api.showFolder(vault.path))}
-          />
+          <Notice icon="shield" title={words.backupsTitle} text={words.backupsText} />
           <Row
             icon="undo"
             title={words.restore}
@@ -120,14 +115,18 @@
             onclick={() => (dialog = 'restore')}
           />
           <Row
+            icon="folder"
+            title={words.showFolder}
+            text={words.showFolderText}
+            onclick={() => attempt(() => api.showFolder(vault.path))}
+          />
+          <Row
             icon="drive"
             title={words.move}
             text={words.moveText}
             onclick={() => (dialog = 'move')}
           />
         </section>
-        <Databases />
-        <OnlineSources />
         <section class="part">
           <h3 class="kicker">{words.appearance}</h3>
           <Select
@@ -137,29 +136,32 @@
             onchoose={(theme) => app.setTheme(theme)}
           />
         </section>
+        <section class="part">
+          <h3 class="kicker">{words.maintenance}</h3>
+          <Row
+            icon="refresh"
+            title={words.rebuild}
+            text={words.rebuildText}
+            onclick={() => (dialog = 'rebuild')}
+          />
+          <Row
+            icon="doc"
+            title={words.json}
+            text={words.jsonText}
+            onclick={() => (dialog = 'json')}
+          />
+          <Row
+            icon="shield"
+            title={words.about}
+            text={words.aboutText}
+            onclick={() => (dialog = 'about')}
+          />
+        </section>
       </div>
-      <aside class="well">
-        <div class="kicker">{words.maintenance}</div>
-        <Row
-          icon="refresh"
-          title={words.rebuild}
-          text={words.rebuildText}
-          onclick={() => (dialog = 'rebuild')}
-        />
-        <Row
-          icon="doc"
-          title={words.json}
-          text={words.jsonText}
-          onclick={() => (dialog = 'json')}
-        />
-        <Row
-          icon="shield"
-          title={words.about}
-          text={words.aboutText}
-          onclick={() => (dialog = 'about')}
-        />
-        <Notice icon="shield" title={words.backupsTitle} text={words.backupsText} />
-      </aside>
+      <div>
+        <Databases />
+        <OnlineSources />
+      </div>
     </div>
   </div>
 
@@ -204,3 +206,11 @@
     <About onclose={close} />
   {/if}
 {/if}
+
+<style>
+  @media (min-width: 696px) {
+    .split {
+      grid-template-columns: minmax(255px, 1fr) minmax(0, 1.25fr);
+    }
+  }
+</style>

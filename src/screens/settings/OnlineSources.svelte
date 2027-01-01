@@ -80,6 +80,7 @@
   .site {
     display: grid;
     gap: 3px;
-    margin-top: 12px;
+    padding-block: 10px;
+    border-bottom: 1px solid var(--line);
   }
 </style>

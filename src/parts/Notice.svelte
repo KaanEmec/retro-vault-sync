@@ -35,8 +35,8 @@
     flex-wrap: wrap;
     gap: 10px;
     margin: 14px 0;
-    padding: 13px 14px;
-    border-radius: 9px;
+    padding: 11px 13px;
+    border-radius: var(--radius);
     color: var(--accent);
     background: color-mix(in srgb, currentColor 7%, var(--bg));
   }

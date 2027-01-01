@@ -26,7 +26,7 @@
     align-items: center;
     gap: 7px;
     width: 100%;
-    min-height: 39px;
+    min-height: 34px;
     font-size: 12px;
     text-align: left;
   }

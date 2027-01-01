@@ -30,9 +30,32 @@
 </script>
 
 <svelte:window {onkeydown} />
-<TaskHead
-  title={listName ? text.export.listTitle(listName) : text.export.title}
-  steps={text.export.steps}
-  step={task.step === 'review' ? 1 : 0}
-/>
-{#if task.step === 'review'}<Review />{:else}<Destination />{/if}
+<div class="wizard">
+  <TaskHead
+    title={listName ? text.export.listTitle(listName) : text.export.title}
+    steps={text.export.steps}
+    step={task.step === 'review' ? 1 : 0}
+  />
+  {#if task.step === 'review'}<Review />{:else}<Destination />{/if}
+</div>
+
+<style>
+  .wizard {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .wizard :global(.stage) {
+    padding-inline: var(--task-inset);
+  }
+  @media (max-height: 480px) {
+    .wizard {
+      overflow: auto;
+    }
+    .wizard :global(.stage) {
+      flex: none;
+      overflow: visible;
+    }
+  }
+</style>

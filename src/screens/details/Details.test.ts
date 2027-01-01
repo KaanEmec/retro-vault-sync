@@ -295,6 +295,18 @@ test('a draft stays when the library changes meanwhile', async () => {
   expect(field('Genre')).toHaveValue('Snow')
 })
 
+test('only selecting a different game returns the inspector to its heading', async () => {
+  const { user, api } = await openGame('Alpine Run')
+  panel().scrollTop = 180
+  await api.setFavorite([ALPINE], true)
+  await within(panel()).findByRole('button', { name: 'Remove from favourites' })
+  expect(panel().scrollTop).toBe(180)
+
+  await user.click(row('Blue Meridian'))
+  await within(panel()).findByRole('heading', { name: 'Blue Meridian' })
+  expect(panel().scrollTop).toBe(0)
+})
+
 test('favourite and tags change in the panel', async () => {
   const { user, world } = await openGame('Blue Meridian')
   await user.click(button('Remove from favourites', panel()))

@@ -606,19 +606,18 @@
     margin: 0 0 8px;
   }
   ol {
-    display: grid;
-    gap: 10px;
     margin: 10px 0;
     padding: 0;
     list-style: none;
+    border-block: 1px solid var(--line);
   }
   li {
     display: grid;
     gap: 2px;
-    padding: 10px 12px;
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    background: var(--raised);
+    padding: 10px 0;
+  }
+  li + li {
+    border-top: 1px solid var(--line);
   }
   .head {
     display: flex;
@@ -628,7 +627,11 @@
   }
   .rank {
     min-width: 20px;
-    color: var(--muted);
+    padding: 2px;
+    background: var(--soft);
+    border-radius: 4px;
+    text-align: center;
+    color: var(--text);
     font-variant-numeric: tabular-nums;
   }
   .flag {

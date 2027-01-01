@@ -43,7 +43,7 @@
     </div>
     <Button kind="primary" icon="plus" onclick={() => (making = true)}>{t.new}</Button>
   </div>
-  <div class="split">
+  <div class={['split', { browse: !!shown }]}>
     <div>
       <section class="part" aria-label={t.mine}>
         <h3 class="kicker">{t.mine}</h3>
@@ -87,3 +87,11 @@
 {#if reviewing}
   <OfferDialog offer={reviewing} onclose={() => (reviewing = null)} />
 {/if}
+
+<style>
+  @media (min-width: 696px) {
+    .browse {
+      grid-template-columns: minmax(210px, 1fr) minmax(320px, 1.5fr);
+    }
+  }
+</style>

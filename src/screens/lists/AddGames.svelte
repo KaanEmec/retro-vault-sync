@@ -42,7 +42,7 @@
   }
 </script>
 
-<Dialog title={t.addTitle(list.name)} {onclose}>
+<Dialog title={t.addTitle(list.name)} width={580} {onclose}>
   <SearchField label={t.search} value={search} onsearch={(words) => (search = words)} />
   {#if found}
     <ul>

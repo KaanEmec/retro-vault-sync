@@ -6,7 +6,7 @@
   import Button from '../../parts/Button.svelte'
   import Icon from '../../parts/Icon.svelte'
   import VideoPlayer from './VideoPlayer.svelte'
-  import { isPicture, mainOf } from './values'
+  import { mainOf } from './values'
 
   /** The main file of one kind, large enough to recognise the game. */
   interface Props {
@@ -32,9 +32,6 @@
   }
   /** Behind a video and on a manual, which have no picture of their own here. */
   const scene = $derived(small('screenshot') ?? small('cover'))
-  const haze = $derived(readable && file && isPicture(kind) ? small(kind) : scene)
-  /** These fill the frame. The others are shown whole. */
-  const fills = $derived(['screenshot', 'title_screen', 'fanart'].includes(kind))
 
   function step(by: number) {
     const at = kinds.indexOf(kind)
@@ -44,13 +41,12 @@
 
 <div class={['gallery', { video: kind === 'video' && readable }]}>
   {#if file && readable}
-    {#if haze}<img class="haze" src={haze} alt="" />{/if}
     {#if kind === 'video'}
       {#key file.fileId}<VideoPlayer video={file} poster={scene} />{/key}
     {:else}
       <button
         type="button"
-        class={['open', { fills }]}
+        class="open"
         aria-label={text.details.open(name)}
         title={text.details.open(name)}
         onclick={onopen}
@@ -89,35 +85,19 @@
 <style>
   .gallery {
     position: relative;
-    isolation: isolate;
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     place-items: center;
     height: var(--poster);
     overflow: hidden;
     background: var(--soft);
-  }
-  .gallery::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    background: linear-gradient(0deg, #020b202c, transparent 80%);
-  }
-  .haze {
-    position: absolute;
-    inset: -20%;
-    z-index: -1;
-    width: 140%;
-    height: 140%;
-    object-fit: cover;
-    filter: blur(20px) brightness(0.78);
-    opacity: 0.86;
+    border-radius: var(--radius);
   }
   .open {
     display: grid;
     place-items: center;
-    height: calc(var(--poster) - 24px);
-    max-width: calc(100% - 96px);
+    height: calc(var(--poster) - 16px);
+    max-width: calc(100% - 88px);
     border-radius: 5px;
   }
   .open:not(:disabled):hover {
@@ -126,32 +106,12 @@
   .open > img {
     display: block;
     max-width: 100%;
-    height: calc(var(--poster) - 24px);
+    height: calc(var(--poster) - 16px);
     object-fit: contain;
-    filter: drop-shadow(0 7px 9px #04081980);
   }
   .open > .jacket {
-    border-radius: 5px;
-    filter: none;
-    box-shadow:
-      0 11px 23px -5px #040819a6,
-      0 0 0 1px #ffffff50;
-  }
-  .fills {
-    position: absolute;
-    inset: 0;
-    height: 100%;
-    max-width: none;
-    border-radius: 0;
-  }
-  .fills:focus-visible {
-    outline-offset: -4px;
-  }
-  .fills > img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    filter: none;
+    border-radius: 3px;
+    box-shadow: 0 2px 6px #04081933;
   }
   .manual {
     display: flex;
@@ -171,17 +131,23 @@
       0 7px 19px #0004;
   }
   .manual b {
-    font-weight: 900;
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+    font-weight: 650;
     line-height: 1.05;
     letter-spacing: -0.025em;
   }
   .manual img {
     width: 100%;
-    height: 46%;
+    min-height: 0;
+    height: 38%;
     object-fit: cover;
   }
   .manual small {
-    font-size: 6px;
+    font-size: 11px;
     font-weight: 700;
     letter-spacing: 0.07em;
     text-transform: uppercase;
@@ -190,8 +156,8 @@
   .placeholder {
     display: grid;
     justify-items: center;
-    gap: 5px;
-    padding-inline: 48px;
+    gap: 3px;
+    padding-inline: 42px;
     text-align: center;
   }
   .placeholder > :global(svg) {
@@ -200,13 +166,14 @@
   .prev,
   .next {
     position: absolute;
-    top: calc(50% - 14px);
+    top: 50%;
+    transform: translateY(-50%);
   }
   .prev {
-    left: 13px;
+    left: 8px;
   }
   .next {
-    right: 13px;
+    right: 8px;
   }
   /* Out of the way of the player's controls. */
   .video :is(.prev, .next) {
@@ -214,13 +181,11 @@
   }
   .prev :global(button),
   .next :global(button) {
-    min-height: 0;
-    border-radius: 50%;
-    color: #fff;
-    background: #10172b61;
+    color: var(--text);
+    background: var(--raised);
   }
   .prev :global(button:not(:disabled):hover),
   .next :global(button:not(:disabled):hover) {
-    background: #10172ba8;
+    background: var(--line);
   }
 </style>

@@ -34,16 +34,12 @@
     flex-wrap: wrap;
     gap: 12px;
     width: 100%;
-    min-height: 62px;
-    padding: 13px 10px;
+    min-height: 48px;
+    padding: 10px;
     border: 1px solid transparent;
     border-bottom-color: var(--line);
     border-radius: 0;
     text-align: left;
-  }
-  button:hover,
-  button[aria-pressed='true'] {
-    border-radius: 9px;
   }
   button[aria-pressed='true'] {
     background: var(--tint);
@@ -62,12 +58,12 @@
     min-width: 105px;
   }
   b {
-    font-size: 13.5px;
-    font-weight: 580;
+    font-size: 14px;
+    font-weight: 600;
   }
   small {
     display: block;
     font-weight: 400;
-    margin-top: 4px;
+    margin-top: 2px;
   }
 </style>

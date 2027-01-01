@@ -116,11 +116,11 @@
     />
   {/if}
 </section>
-<Dock>
-  {#if wizard.plan}
+{#if wizard.plan}
+  <Dock>
     <Button kind="primary" onclick={() => wizard.go('what')}>{text.import.next}</Button>
-  {/if}
-</Dock>
+  </Dock>
+{/if}
 
 <style>
   .lines :global(button) {

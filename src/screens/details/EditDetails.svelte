@@ -170,7 +170,7 @@
   </div>
 {/snippet}
 
-<Dialog title={text.editDetails.title} onclose={leave}>
+<Dialog title={text.editDetails.title} width={600} onclose={leave}>
   <p>{text.editDetails.intro(game.files[0]?.name)}</p>
   {#if problem}
     <Notice
@@ -241,7 +241,7 @@
   .grid {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 17px 14px;
+    gap: 13px 16px;
     align-items: start;
   }
   .edit,
@@ -276,7 +276,7 @@
     color: inherit;
     background: var(--bg);
     border: 1px solid var(--field);
-    border-radius: 7px;
+    border-radius: var(--radius);
     resize: vertical;
   }
   .long {
@@ -286,7 +286,7 @@
     overflow-y: auto;
     white-space: pre-line;
   }
-  @media (max-width: 480px) {
+  @media (max-width: 540px) {
     .half {
       grid-column: 1 / -1;
     }

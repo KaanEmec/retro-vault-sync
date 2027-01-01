@@ -28,8 +28,8 @@
   .edge,
   .primary,
   .plain {
-    min-height: 34px;
-    padding: 7px 12px;
+    min-height: var(--control);
+    padding: 5px 11px;
     border: 1px solid transparent;
   }
   .edge {
@@ -58,8 +58,8 @@
     color: var(--accent);
   }
   .icon {
-    width: 28px;
-    height: 28px;
+    width: var(--compact);
+    height: var(--compact);
     color: var(--muted);
     flex: none;
   }

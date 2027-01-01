@@ -110,12 +110,12 @@
         <dd>
           {#if detail.value}
             <b>{fieldText(detail.field, detail.value)}</b>
-            {const origin = $derived(from(detail))}
-            {#if origin}<small>{origin}</small>{/if}
           {:else}
             <small>{missing(detail)}</small>
           {/if}
           {@render values(detail.field)}
+          {const origin = $derived(detail.value && from(detail))}
+          {#if origin}<small class="origin">{origin}</small>{/if}
         </dd>
         {#if open === detail.field}
           <dd class="choose"><ValueChoices {game} field={detail.field} /></dd>
@@ -152,19 +152,22 @@
   dl {
     margin: 0;
   }
+  section {
+    padding-bottom: 10px;
+  }
   dl > div {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 7px;
-    min-height: 23px;
+    display: grid;
+    grid-template-columns: minmax(0, 38%) minmax(0, 1fr);
+    align-items: start;
+    gap: 5px 8px;
+    padding-block: 3px;
     font-size: 12px;
     color: var(--muted);
   }
   dt {
     display: flex;
     align-items: center;
-    gap: 7px;
+    gap: 5px;
   }
   dt > :global(svg) {
     opacity: 0.8;
@@ -182,9 +185,13 @@
     font-weight: 510;
   }
   dd small {
-    font-style: italic;
+    font-size: 11px;
   }
-  b + small {
+  dd .count {
+    margin-inline-start: 5px;
+    vertical-align: middle;
+  }
+  .origin {
     display: block;
     color: var(--muted);
   }
@@ -204,7 +211,8 @@
     gap: 3px;
     padding: 1px 5px;
     border: 1px solid var(--line);
-    border-radius: 9px;
+    min-height: 22px;
+    border-radius: var(--radius);
     font-size: 11px;
     color: var(--accent);
   }
@@ -212,7 +220,7 @@
     background: var(--tint);
   }
   dd.choose {
-    flex-basis: 100%;
+    grid-column: 1 / -1;
     margin: 0;
     text-align: left;
   }

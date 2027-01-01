@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from 'svelte'
   import { api } from '../../lib/api'
   import { app } from '../../lib/app.svelte'
   import { arrive } from '../../lib/focus'
@@ -127,11 +128,17 @@
     void run(() => api.undoLookup(), find.undoneTitle)
   }
 
-  function move(step: number) {
+  let list = $state<HTMLDivElement>()
+  const selectedId = $derived(game?.id)
+  async function move(step: number) {
     const next = flat[Math.max(0, Math.min(flat.length - 1, at + step))]
     if (!next) return
     chosenId = next.id
     said = `${next.title}: ${summary(next)}`
+    await tick()
+    const row = list?.querySelector<HTMLElement>('[aria-current="true"]')
+    if (document.activeElement?.classList.contains('game')) row?.focus({ preventScroll: true })
+    row?.scrollIntoView?.({ block: 'nearest' })
   }
 
   function onkeydown(event: KeyboardEvent) {
@@ -187,7 +194,7 @@
 
 <svelte:window {onkeydown} />
 
-<div class="stage">
+<div class="stage results">
   <div class="heading">
     <div>
       <h2 {@attach arrive}>{find.lookedUp(status.games)}</h2>
@@ -266,7 +273,7 @@
           />
           <small>{find.position(at + 1, flat.length)}</small>
         </div>
-        <div class="list">
+        <div class="list" bind:this={list}>
           {#each groups as group (group.key)}
             <section>
               <div class="between">
@@ -301,7 +308,14 @@
       </nav>
 
       {#if game}
-        <section class="well" aria-labelledby="found-game">
+        <section
+          class="well"
+          aria-labelledby="found-game"
+          {@attach (node) => {
+            void selectedId
+            node.scrollTop = 0
+          }}
+        >
           <h3 id="found-game">{game.title}</h3>
           <p>{app.systemName(game.system)}{game.region ? ` · ${game.region}` : ''}</p>
           {#if game.answer === 'yes'}
@@ -521,18 +535,48 @@
       {/if}
     </div>
   {/if}
-
-  <div class="bar between">
-    <div>
-      <b>{find.open(open)}</b>
-      <small>{find.openText(open)}</small>
-    </div>
-    <Button kind="primary" onclick={() => app.backToVault()}>{find.done}</Button>
-  </div>
-  <p class="sr-only" role="status">{said}</p>
 </div>
+<div class="task-dock bar">
+  <div>
+    <b>{find.open(open)}</b>
+    <small>{find.openText(open)}</small>
+  </div>
+  <Button kind="primary" onclick={() => app.backToVault()}>{find.done}</Button>
+</div>
+<p class="sr-only" role="status">{said}</p>
 
 <style>
+  .results {
+    display: flex;
+    flex-direction: column;
+  }
+  .results > :global(*) {
+    flex: none;
+  }
+  .results > .split {
+    grid-template-columns: minmax(220px, 1fr) minmax(0, 2fr);
+    flex: 1;
+    min-height: 200px;
+    grid-template-rows: minmax(0, 1fr);
+    align-items: stretch;
+  }
+  nav,
+  .well {
+    overflow: auto;
+  }
+  nav {
+    padding: 3px;
+  }
+  ul,
+  figure,
+  .facts dd {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .heading > div {
+    flex: 1 1 380px;
+  }
   .tabs {
     display: flex;
     flex-wrap: wrap;
@@ -552,21 +596,25 @@
     gap: 8px;
     margin-bottom: 12px;
   }
+  .menu > :global(div) {
+    flex: 1;
+  }
   .game {
     display: grid;
     gap: 2px;
     width: 100%;
     padding: 9px 10px;
     text-align: left;
-    border-radius: 8px;
+    border-radius: var(--radius);
     border-bottom: 1px solid var(--line);
   }
   .game[aria-current='true'] {
     background: var(--tint);
+    box-shadow: inset 3px 0 var(--accent);
   }
   .facts {
     display: grid;
-    grid-template-columns: max-content 1fr;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
     gap: 4px 14px;
     margin: 10px 0;
   }
@@ -597,6 +645,7 @@
   }
   .choice :global([aria-pressed='true']) {
     color: var(--accent);
+    background: var(--tint);
     font-weight: 650;
   }
   .pictures li {
@@ -609,6 +658,12 @@
   .pictures :global([aria-pressed='true']) {
     color: var(--accent);
     font-weight: 650;
+  }
+  .pictures {
+    margin-block: 8px;
+  }
+  .part h4 {
+    margin-top: 0;
   }
   .pair {
     display: flex;
@@ -625,13 +680,8 @@
     font-size: 11px;
     color: var(--muted);
   }
-  .bar {
-    position: sticky;
-    bottom: 0;
-    margin-top: 20px;
-    padding: 12px 0;
-    background: var(--bg);
-    border-top: 1px solid var(--line);
+  .bar > div {
+    flex: 1;
   }
   .bar small {
     display: block;
@@ -642,11 +692,21 @@
     .menu {
       display: flex;
     }
-    .list {
+    /* Keep the current system's group action with the selector. */
+    .list ul,
+    .list h3,
+    .list section:not(:has([aria-current='true'])) {
       display: none;
     }
-    .split {
+    nav section,
+    .menu {
+      margin-bottom: 0;
+    }
+    .results > .split {
       grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: auto minmax(0, 1fr);
+      min-height: 260px;
+      gap: 8px;
     }
   }
 </style>

@@ -61,7 +61,7 @@
 
 <div class="wizard">
   <TaskHead
-    title={wizard.step === 'source' ? text.import.title : name}
+    title={wizard.step === 'source' ? text.import.title : `${text.import.title} · ${name}`}
     steps={steps.map((step) => text.import.steps[step])}
     step={at}
     onstep={(i) => wizard.go(steps[i]!)}
@@ -110,10 +110,10 @@
     flex-direction: column;
     gap: 16px;
     overflow: auto;
-    padding: 24px max(var(--panel), (100% - 860px) / 2);
+    padding: var(--panel) var(--task-inset);
   }
   .wizard :global(.body > *) {
-    flex: none;
+    flex-shrink: 0;
   }
   .wizard :global(.body h2) {
     font-size: 21px;
@@ -123,7 +123,7 @@
   }
   .wizard :global(.lines) {
     border: 1px solid var(--line);
-    border-radius: 10px;
+    border-radius: var(--radius);
     background: var(--raised);
     overflow: hidden;
   }
@@ -140,6 +140,15 @@
     .wizard :global(.body) {
       padding-block: 16px;
       gap: 12px;
+    }
+  }
+  @media (max-height: 480px) {
+    .wizard {
+      overflow: auto;
+    }
+    .wizard :global(.body) {
+      flex: none;
+      overflow: visible;
     }
   }
 </style>

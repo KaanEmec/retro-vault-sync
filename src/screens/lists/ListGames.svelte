@@ -233,7 +233,7 @@
   li {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
     padding: 6px 4px;
     border-bottom: 1px solid var(--line);
   }
@@ -251,5 +251,10 @@
   }
   .tools {
     display: flex;
+    flex: none;
+  }
+  li:hover,
+  li:focus-within {
+    background: var(--soft);
   }
 </style>

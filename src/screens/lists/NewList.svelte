@@ -44,7 +44,7 @@
   }
 </script>
 
-<Dialog title={t.newTitle} {onclose}>
+<Dialog title={t.newTitle} width={580} {onclose}>
   <TextField
     label={t.name}
     bind:value={name}
@@ -142,10 +142,18 @@
   }
   .rule {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
     align-items: end;
-    gap: 10px;
+    gap: 14px;
     margin-top: 14px;
+  }
+  .rule > :global(div) {
+    margin-block: 0;
+  }
+  section {
+    padding-top: 12px;
+    margin-top: 16px;
+    border-top: 1px solid var(--line);
   }
   ol {
     margin: 6px 0;

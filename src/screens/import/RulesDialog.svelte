@@ -60,13 +60,15 @@
 {#snippet cells(label: string, list: ImportKind[], value: KindRule | null)}
   {#each positions as rule (rule)}
     <td>
-      <input
-        type="radio"
-        name={label}
-        aria-label="{label}: {text.import.positions[rule]}"
-        checked={value === rule}
-        onchange={() => set(list, rule)}
-      />
+      <label>
+        <input
+          type="radio"
+          name={label}
+          aria-label="{label}: {text.import.positions[rule]}"
+          checked={value === rule}
+          onchange={() => set(list, rule)}
+        />
+      </label>
     </td>
   {/each}
 {/snippet}
@@ -155,7 +157,7 @@
     gap: 3px;
     padding: 14px;
     border: 1px solid var(--line);
-    border-radius: 10px;
+    border-radius: var(--radius);
     cursor: pointer;
   }
   .way.chosen {
@@ -171,10 +173,10 @@
     margin-top: 14px;
     padding: 2px;
     background: var(--soft);
-    border-radius: 8px;
+    border-radius: var(--radius);
   }
   .tabs button {
-    min-height: 30px;
+    min-height: var(--compact);
     padding: 0 14px;
     color: var(--muted);
   }
@@ -192,21 +194,35 @@
     text-align: left;
   }
   thead th {
+    position: sticky;
+    top: 0;
+    background: var(--raised);
     font-size: 12px;
     color: var(--muted);
     text-align: center;
-    padding-bottom: 6px;
+    padding-block: 6px;
+    border-bottom: 1px solid var(--line);
+  }
+  tbody tr:hover {
+    background: var(--bar);
   }
   tbody th {
     padding-right: 8px;
-    height: 34px;
+    height: var(--control);
   }
   tbody th small {
     margin-left: 7px;
     font-weight: 400;
   }
-  td {
-    text-align: center;
+  td label {
+    display: grid;
+    place-items: center;
+    min-height: var(--compact);
+    cursor: pointer;
+    border-radius: var(--radius);
+  }
+  td label:has(input:checked) {
+    background: var(--tint);
   }
   .all :is(th, td) {
     border-bottom: 1px solid var(--line);

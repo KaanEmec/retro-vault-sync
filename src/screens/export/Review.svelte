@@ -3,6 +3,7 @@
   import { text } from '../../lib/text'
   import type { ExportPlan } from '../../lib/types'
   import Button from '../../parts/Button.svelte'
+  import Icon from '../../parts/Icon.svelte'
   import ChangesBack from './ChangesBack.svelte'
   import Notice from '../../parts/Notice.svelte'
   import Tick from '../../parts/Tick.svelte'
@@ -16,6 +17,9 @@
   import { task } from './task.svelte'
 
   const plan = $derived(task.plan)
+  const canStart = $derived(
+    plan && ['ready', 'warnings'].includes(plan.outcome) && !task.planning && !task.starting,
+  )
   /** What came back, first in the review because it is in the vault already. */
   const back = $derived(task.back ?? plan?.update?.changesBack)
   /** The saves that came with it. A plan made again after a tick doesn't have them. */
@@ -52,7 +56,7 @@
   }
 </script>
 
-<div class="stage plan">
+<div class="stage">
   <div class="heading">
     <div>
       <h2 {@attach arrive} aria-live="polite">
@@ -73,13 +77,6 @@
         {/each}
       </p>
     </div>
-    {#if task.updating && !plan && task.planning}
-      <Button onclick={() => task.stopUpdate()}>{text.remembered.stop}</Button>
-    {:else}
-      <Button kind="plain" icon="prev" onclick={() => task.changeDestination()}>
-        {text.export.changeDestination}
-      </Button>
-    {/if}
   </div>
   {#if task.problem}
     <Notice icon="missing" tone="bad" title={task.problem.title} text={task.problem.text}>
@@ -167,13 +164,73 @@
     {/if}
   </div>
 </div>
+<footer class="task-dock">
+  {#if plan}
+    <div class="context">
+      {#if task.planning}
+        <span>{text.export.checking}</span>
+      {:else if plan.outcome === 'warnings' || plan.outcome === 'blocked'}
+        <button
+          type="button"
+          class={['line', { blocked: plan.outcome === 'blocked' }]}
+          aria-controls="export-summary"
+          title={text.export.summary}
+          onclick={() => {
+            const summary = document.getElementById('export-summary')
+            summary?.focus({ preventScroll: true })
+            summary?.scrollIntoView?.({ block: 'start' })
+          }}
+        >
+          <Icon name="warn" /><span class="ellipsis" title={answer(plan)}>{answer(plan)}</span>
+          <Icon name="next" size={14} />
+        </button>
+      {/if}
+      <small class="ellipsis" title={task.path ?? ''}>{task.path}</small>
+    </div>
+  {/if}
+  <div class="line controls">
+    {#if task.updating && !plan && task.planning}
+      <Button onclick={() => task.stopUpdate()}>{text.remembered.stop}</Button>
+    {:else}
+      <Button kind="plain" icon="prev" onclick={() => task.changeDestination()}>
+        {text.export.changeDestination}
+      </Button>
+    {/if}
+    {#if plan}
+      {const total = $derived(task.total ?? plan)}
+      <Button kind="primary" icon="export" disabled={!canStart} onclick={() => task.start()}>
+        {#if task.updating && plan.update}
+          {text.remembered.update(plan.update.destination)}
+        {:else}
+          {task.list !== null && !total.games
+            ? text.export.startList
+            : text.export.start(total.games)}
+        {/if}
+      </Button>
+    {/if}
+  </div>
+</footer>
 
 <style>
-  .plan {
-    padding-block: 24px;
+  .context {
+    flex: 1 1 200px;
+    display: grid;
   }
-  .plan > :global(*) {
-    max-width: 1042px;
+  .context button {
+    justify-self: start;
+    min-height: 24px;
+    text-align: left;
+    font-weight: 600;
+    color: var(--warn);
+    gap: 5px;
+    flex-wrap: nowrap;
+  }
+  .context .blocked {
+    color: var(--bad);
+  }
+  .controls {
+    margin-inline-start: auto;
+    justify-content: flex-end;
   }
   .kind {
     margin: 10px 0;

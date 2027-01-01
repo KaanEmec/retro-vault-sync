@@ -23,7 +23,7 @@
   {const here = $derived(isHere(place))}
   <button
     type="button"
-    class={{ here }}
+    class={{ here, lists: place.name === 'lists' }}
     aria-current={here ? 'page' : undefined}
     onclick={() => app.go(place)}
   >
@@ -39,19 +39,21 @@
   {@render item(games({ kind: 'favorites' }), text.shell.favorites, 'star', summary.favorites)}
   {@render item({ name: 'attention' }, text.shell.attention, 'warn', summary.problems)}
   {@render item({ name: 'system-files' }, text.shell.systemFiles, 'chip')}
-  {#if summary.systems.length}
-    <h2 class="kicker">{text.shell.systems}</h2>
-    {#each summary.systems as { id, name, games: count } (id)}
-      {@render item(games({ kind: 'system', system: id }), name, null, count, id)}
-    {/each}
-  {/if}
-  {@render item({ name: 'lists' }, text.shell.gameLists, 'list', summary.gameLists.length)}
-  {#if summary.tags.length}
-    <h2 class="kicker">{text.shell.tags}</h2>
-    {#each summary.tags as tag (tag.id)}
-      {@render item(games({ kind: 'tag', tag: tag.id }), tag.name, 'tag', tag.games)}
-    {/each}
-  {/if}
+  <div class="collections">
+    {#if summary.systems.length}
+      <h2 class="kicker">{text.shell.systems}</h2>
+      {#each summary.systems as { id, name, games: count } (id)}
+        {@render item(games({ kind: 'system', system: id }), name, null, count, id)}
+      {/each}
+    {/if}
+    {@render item({ name: 'lists' }, text.shell.gameLists, 'list', summary.gameLists.length)}
+    {#if summary.tags.length}
+      <h2 class="kicker">{text.shell.tags}</h2>
+      {#each summary.tags as tag (tag.id)}
+        {@render item(games({ kind: 'tag', tag: tag.id }), tag.name, 'tag', tag.games)}
+      {/each}
+    {/if}
+  </div>
   <div class="lower">
     {@render item({ name: 'activity' }, text.shell.activity, 'clock')}
     {@render item({ name: 'settings' }, text.shell.settings, 'settings')}
@@ -64,10 +66,33 @@
     flex-direction: column;
     gap: 3px;
     flex: 0 0 clamp(193px, 17.6cqw, 236px);
-    padding: 14px 10px 20px;
+    padding: 12px 9px;
     overflow-y: auto;
     background: var(--bar);
     border-right: 1px solid var(--line);
+  }
+  .collections {
+    display: contents;
+  }
+  @media (min-width: 881px) and (min-height: 540px) {
+    .collections {
+      display: block;
+      overflow-y: auto;
+      padding: 3px;
+      margin: 0 -3px;
+      min-height: 100px;
+      scrollbar-width: thin;
+      scroll-padding-block: calc(var(--control) + 8px);
+    }
+    /* Keep Game lists between systems and tags, even as either list grows. */
+    .lists {
+      position: sticky;
+      inset-block: 0;
+      margin-top: 8px;
+    }
+    .lists:not(.here, :hover) {
+      background: var(--bar);
+    }
   }
   .kicker {
     margin: 17px 10px 6px;
@@ -78,8 +103,8 @@
     align-items: center;
     gap: 10px;
     width: 100%;
-    min-height: 33px;
-    padding: 7px 10px;
+    min-height: var(--control);
+    padding: 6px 10px;
     text-align: left;
     font-weight: 485;
     flex: none;
@@ -114,7 +139,8 @@
   }
   .lower {
     margin-top: auto;
-    padding-top: 17px;
+    padding-top: 8px;
+    flex: none;
   }
   .lower::before {
     content: '';

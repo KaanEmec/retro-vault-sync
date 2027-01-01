@@ -203,7 +203,7 @@ export const text = {
     allGames: 'All games',
     favorites: 'Favourites',
     attention: 'Needs attention',
-    review: (problems: number) => `Review · ${number(problems)}`,
+    review: (problems: number) => `Needs attention · ${number(problems)}`,
     systemFiles: 'System files',
     systems: 'Systems',
     allSystems: 'All systems',

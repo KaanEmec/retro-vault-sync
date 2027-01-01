@@ -14,7 +14,7 @@
 </script>
 
 <div class="head">
-  <h2>{title}</h2>
+  <h2 class="ellipsis" {title}>{title}</h2>
   <ol aria-label={text.common.steps}>
     {#each steps as name, i (name)}
       <li aria-current={i === step ? 'step' : undefined}>
@@ -39,13 +39,14 @@
     align-items: center;
     justify-content: space-between;
     flex-wrap: wrap;
-    gap: 8px;
-    padding: 12px var(--panel);
-    background: var(--bar);
+    flex: none;
+    gap: 4px 16px;
+    padding: 8px var(--task-inset);
+    background: var(--raised);
     border-bottom: 1px solid var(--line);
   }
   h2 {
-    font-size: 16px;
+    font-size: 15px;
     letter-spacing: -0.025em;
   }
   ol,
@@ -54,21 +55,24 @@
   i {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
     color: var(--muted);
     font-size: 12px;
   }
   ol {
     flex-wrap: wrap;
+    align-items: center;
+    min-height: var(--compact);
     margin: 0;
     padding: 0;
     list-style: none;
   }
-  li > :global(svg) {
-    margin: 0 5px;
+  li {
+    min-height: var(--compact);
   }
   i {
     justify-content: center;
+    flex: none;
     width: 23px;
     height: 23px;
     background: var(--soft);
@@ -77,7 +81,8 @@
     font-style: normal;
   }
   button {
-    padding: 3px 6px 3px 0;
+    min-height: var(--compact);
+    padding: 2px 4px 2px 0;
   }
   button:hover {
     color: var(--accent);
@@ -89,5 +94,13 @@
   [aria-current] i {
     background: var(--accent);
     color: var(--on-accent);
+  }
+  @media (max-width: 780px), (max-height: 480px) {
+    .head {
+      padding-block: 5px;
+    }
+    li > :global(svg) {
+      display: none;
+    }
   }
 </style>

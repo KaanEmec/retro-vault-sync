@@ -113,6 +113,18 @@ async function openBetter() {
   return opened
 }
 
+test('a narrow table keeps the system and proposed change with each game name', async () => {
+  const width = vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(420)
+  try {
+    await openBetter()
+    const game = within(line('Game 1')).getByText('Game 1')
+    expect(game).toHaveTextContent('PlayStation')
+    expect(game).toHaveTextContent('Released: 1994 → 1993')
+  } finally {
+    width.mockRestore()
+  }
+})
+
 test('a review of 800 games with 17 different years is two clicks, and Undo brings all back', async () => {
   const { user, world, api } = await openBetter()
   const years = () => world.games.map((game) => game.edits.release_date ?? '1994')

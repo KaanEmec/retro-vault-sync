@@ -411,19 +411,40 @@
   .list > :global(.table) {
     flex-shrink: 1;
   }
+  .heading > div {
+    flex: 1 1 255px;
+  }
   .filters {
-    display: grid;
-    grid-template-columns: minmax(180px, 1fr) repeat(auto-fit, minmax(150px, 200px));
+    display: flex;
+    flex-wrap: wrap;
     gap: 8px;
-    margin-top: 14px;
+    margin-top: 12px;
+  }
+  .filters > :global(label) {
+    flex: 2 1 180px;
+  }
+  .filters > :global(div) {
+    flex: 1 1 142px;
+    max-width: 260px;
+  }
+  @media (max-width: 560px) {
+    .filters > :global(label) {
+      flex-basis: 100%;
+    }
+    .filters > :global(div) {
+      max-width: none;
+    }
+    .heading {
+      margin-bottom: 8px;
+    }
   }
   .bulk {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
     gap: 8px;
-    min-height: 38px;
-    margin: 8px 0;
+    min-height: var(--control);
+    margin: 6px 0;
   }
   .blank {
     display: flex;

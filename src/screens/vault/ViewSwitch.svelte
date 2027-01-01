@@ -30,17 +30,22 @@
     display: flex;
     gap: 2px;
     margin-left: auto;
-    padding: 3px;
-    border-radius: 10px;
+    padding: 2px;
+    border-radius: calc(var(--radius) + 2px);
     background: var(--soft);
   }
   button {
-    padding: 5px 8px;
+    display: grid;
+    place-items: center;
+    min-height: var(--compact);
+    padding: 3px 8px;
+    border: 1px solid transparent;
     color: var(--muted);
   }
   button[aria-pressed='true'] {
     color: var(--accent);
     background: var(--raised);
-    box-shadow: inset 0 0 0 1px;
+    border-color: var(--line);
+    box-shadow: 0 1px 3px #1112;
   }
 </style>

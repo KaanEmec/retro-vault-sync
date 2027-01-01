@@ -37,6 +37,7 @@
   let { gameId, layout = 'side', media = 'cover' }: Props = $props()
 
   let game = $state.raw<GameDetails | null>(null)
+  let pane: HTMLElement
   /** Another game starts with the first kind again. */
   let kind = $derived.by<MediaType>(() => {
     void gameId
@@ -73,7 +74,11 @@
   })
 
   function show(details: GameDetails) {
-    if (details.id === gameId) game = details
+    if (details.id === gameId) {
+      // A new selection starts at its title. Edits keep the section being worked on in view.
+      if (pane && game?.id !== details.id) pane.scrollTop = 0
+      game = details
+    }
     if (open && 'game' in open && open.game.id === details.id) open = { ...open, game: details }
     if (!open && hasDraft(details.id)) open = { dialog: 'edit', game: details }
   }
@@ -128,106 +133,117 @@
   {/if}
 {/snippet}
 
-<aside aria-label={text.details.label} class={layout}>
+<aside aria-label={text.details.label} class={layout} bind:this={pane}>
   {#if game}
-    <div class="identity">
-      <Gallery
-        {game}
-        {kinds}
-        bind:kind
-        onopen={() => game && openMedia(game)}
-        onadd={() => game && (open = { dialog: 'manage', game })}
-      />
-      {#key `${game.id} ${kind}`}<PictureChoices {game} {kind} />{/key}
-      <div class="head">
-        <div>
-          <h3>{game.title}</h3>
-          <small>
-            {[
-              app.systemName(game.system),
-              game.region,
-              game.fields.find(({ field }) => field === 'revision')?.value,
-              game.bytes && bytes(game.bytes),
-            ]
-              .filter(Boolean)
-              .join(' · ')}
-          </small>
+    <div class="profile">
+      <div class="identity">
+        <div class="head">
+          <div>
+            <h3>{game.title}</h3>
+            <small>
+              {[
+                app.systemName(game.system),
+                game.region,
+                game.fields.find(({ field }) => field === 'revision')?.value,
+                game.bytes && bytes(game.bytes),
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </small>
+          </div>
+          <div class={['favorite', { on: game.favorite }]}>
+            <Button
+              kind="icon"
+              label={game.favorite ? text.details.dropFavorite : text.details.addFavorite}
+              onclick={() => game && run(api.setFavorite([game.id], !game.favorite))}
+            >
+              <Icon name="star" filled={game.favorite} />
+            </Button>
+          </div>
         </div>
-        <div class={['favorite', { on: game.favorite }]}>
-          <Button
-            kind="icon"
-            label={game.favorite ? text.details.dropFavorite : text.details.addFavorite}
-            onclick={() => game && run(api.setFavorite([game.id], !game.favorite))}
+        <div class="between status">
+          <Status status={game.status} missingDisc={game.missingDisc} set={game.arcadeSet} />
+          {@render issue(game)}
+        </div>
+        <div class="tags" bind:this={tags}>
+          {#each game.tags as tag (tag.id)}
+            <button
+              type="button"
+              class="chip"
+              aria-label={text.details.removeTag(tag.name)}
+              title={text.details.removeTag(tag.name)}
+              onclick={() => game && removeTag(game, tag.name)}
+            >
+              {tag.name}<Icon name="close" size={13} />
+            </button>
+          {/each}
+          <button
+            type="button"
+            class="chip new"
+            aria-label={text.details.addTagLabel}
+            onclick={() => game && (open = { dialog: 'tags', game })}
           >
-            <Icon name="star" filled={game.favorite} />
+            <Icon name="plus" size={13} />{text.details.addTag}
+          </button>
+          <span class="end">
+            {#if game.issue}
+              <Button
+                kind="link"
+                icon="edit"
+                onclick={() => game && (open = { dialog: 'edit', game })}
+              >
+                {text.details.edit}
+              </Button>
+            {/if}
+            <Button
+              kind="icon"
+              icon="more"
+              label={text.details.moreFor(game.title)}
+              onclick={() => game && (open = { dialog: 'more', game })}
+            />
+          </span>
+        </div>
+        <div class="between commands">
+          <Button
+            kind="link"
+            icon="export"
+            onclick={() => game && app.go({ name: 'export', games: [game.id] })}
+          >
+            {text.details.exportGame}
+          </Button>
+          <Button
+            kind="link"
+            icon="search"
+            onclick={() => game && app.go({ name: 'find', games: [game.id], scope: 'one' })}
+          >
+            {find.fromDetails}
           </Button>
         </div>
       </div>
-      <div class="between status">
-        <Status status={game.status} missingDisc={game.missingDisc} set={game.arcadeSet} />
-        {@render issue(game)}
-      </div>
-      <div class="tags" bind:this={tags}>
-        {#each game.tags as tag (tag.id)}
-          <button
-            type="button"
-            class="chip"
-            aria-label={text.details.removeTag(tag.name)}
-            title={text.details.removeTag(tag.name)}
-            onclick={() => game && removeTag(game, tag.name)}
-          >
-            {tag.name}<Icon name="close" size={13} />
-          </button>
-        {/each}
-        <button
-          type="button"
-          class="chip new"
-          aria-label={text.details.addTagLabel}
-          onclick={() => game && (open = { dialog: 'tags', game })}
-        >
-          <Icon name="plus" size={13} />{text.details.addTag}
-        </button>
-        <span class="end">
-          {#if game.issue}
-            <Button
-              kind="icon"
-              icon="edit"
-              label={text.details.edit}
-              onclick={() => game && (open = { dialog: 'edit', game })}
-            />
-          {/if}
-          <Button
-            kind="icon"
-            icon="more"
-            label={text.details.moreFor(game.title)}
-            onclick={() => game && (open = { dialog: 'more', game })}
-          />
-        </span>
+      <div class="details">
+        {#key game.id}
+          <Metadata {game} />
+          <GameFiles {game} onchange={show} />
+        {/key}
+        <GameSaves {game} onchange={show} />
       </div>
     </div>
-    <div class="inventory">
-      {#key game.id}<Metadata {game} />{/key}
+    <div class="media">
       <MediaSection
         {game}
         {kinds}
         bind:kind
         onmanage={() => game && (open = { dialog: 'manage', game })}
-      />
-    </div>
-    <div class="related">
-      {#key game.id}<GameFiles {game} onchange={show} />{/key}
-      <GameSaves {game} onchange={show} />
-      <div class="export">
-        <Button icon="export" onclick={() => game && app.go({ name: 'export', games: [game.id] })}>
-          {text.details.exportGame}
-        </Button>
-        <Button
-          icon="search"
-          onclick={() => game && app.go({ name: 'find', games: [game.id], scope: 'one' })}
-        >
-          {find.fromDetails}
-        </Button>
-      </div>
+      >
+        <Gallery
+          {game}
+          {kinds}
+          bind:kind
+          onopen={() => game && openMedia(game)}
+          onadd={() => game && (open = { dialog: 'manage', game })}
+        />
+      </MediaSection>
+      {#key `${game.id} ${kind}`}<PictureChoices {game} {kind} />{/key}
     </div>
   {/if}
 </aside>
@@ -289,63 +305,57 @@
 
 <style>
   aside {
-    --inset: 18px;
-    --poster: clamp(139px, 12cqw, 166px);
-    flex: 0 0 clamp(278px, 26.5cqw, 356px);
-    padding: 0 var(--inset) 6px;
+    --poster: 108px;
+    flex: 0 0 clamp(292px, 27cqw, 380px);
+    padding: 15px 16px;
     overflow-y: auto;
     background: var(--bar);
     border-left: 1px solid var(--line);
   }
-  .identity > :global(.gallery) {
-    margin: 0 calc(-1 * var(--inset)) 14px;
+  .identity {
+    padding-bottom: 10px;
   }
   .head {
     display: flex;
-    align-items: center;
+    align-items: start;
     gap: 10px;
   }
   h3 {
     margin-bottom: 3px;
-    font-size: 20px;
+    font-size: 18px;
   }
   .favorite {
     flex: none;
     margin-left: auto;
   }
-  .favorite :global(button) {
-    width: 31px;
-    height: 31px;
-    min-height: 0;
-    border-radius: 50%;
-    background: var(--soft);
-  }
   .favorite.on :global(button) {
     color: var(--warn);
   }
   .status {
-    min-height: 22px;
-    margin: 8px 0;
+    margin: 6px 0;
   }
-  .status :global(button) {
-    padding-block: 3px;
+  .commands {
+    margin-top: 5px;
+    gap: 0 6px;
+  }
+  .commands :global(button) {
+    gap: 5px;
   }
   .tags {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
     gap: 5px;
-    padding-bottom: 13px;
   }
   .chip {
     display: inline-flex;
     align-items: center;
     gap: 5px;
     min-height: 24px;
-    padding: 4px 8px;
+    padding: 3px 7px;
     border: 1px solid transparent;
-    border-radius: 6px;
-    font-size: 11.5px;
+    border-radius: var(--radius);
+    font-size: 12px;
     background: var(--soft);
   }
   .chip:not(:disabled):hover {
@@ -363,102 +373,87 @@
     display: flex;
     margin-left: auto;
   }
-  .choices {
-    margin-top: 12px;
-  }
-  .inventory :global(section) {
+  .details,
+  .media {
     padding: 12px 0;
     border-top: 1px solid var(--line);
   }
-  .inventory :global(.kicker) {
-    margin-bottom: 7px;
+  .details {
+    padding-bottom: 0;
   }
-  .inventory :global(.kicker h4) {
+  aside :global(.kicker) {
+    margin-bottom: 8px;
+  }
+  aside :global(.kicker h4) {
     margin: 0;
     font: inherit;
   }
-  .inventory :global(.kicker span) {
+  aside :global(.kicker span) {
     font-weight: 530;
     letter-spacing: 0.01em;
   }
-  .export :global(button) {
-    width: 100%;
-    margin: 6px 0 10px;
-    border: 0;
-    color: var(--accent);
-    background: var(--tint);
-  }
-
-  /* Three columns under the list. */
-  .bottom {
-    --poster: 105px;
-    flex: 0 1 auto;
-    max-height: 58%;
+  .bottom,
+  .dialog {
     display: grid;
-    grid-template-columns: 1fr 1.08fr 1fr;
+    grid-template-columns: 1fr 1fr;
     align-items: start;
-    gap: 18px;
-    padding: 14px var(--pad);
+    column-gap: 20px;
     border-left: 0;
+  }
+  .bottom {
+    flex: 0 1 auto;
+    max-height: 50%;
     border-top: 1px solid var(--line);
   }
-  .bottom .inventory > :global(section:first-child) {
-    padding-top: 0;
-    border-top: 0;
-  }
-  .bottom .related > :global(:first-child) {
-    border-top: 0;
-  }
   .dialog {
-    --poster: 105px;
+    --poster: 146px;
+    flex: none;
     padding: 0;
     overflow: visible;
     background: none;
+  }
+  :is(.bottom, .dialog) .media {
     border: 0;
+    padding: 0 0 0 20px;
+    border-left: 1px solid var(--line);
   }
-  :is(.bottom, .dialog) .identity > :global(.gallery) {
-    margin-inline: 0;
-    border-radius: 8px;
-  }
-  /* Room for the close button of the dialog. */
-  .dialog .identity > :global(.gallery) {
-    margin-top: 15px;
-  }
-
-  @media (max-width: 1020px) {
-    .side {
-      --inset: 14px;
-      flex-basis: 264px;
-    }
+  @media (min-width: 1090px) {
     .bottom {
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: 1fr 1fr 1fr;
     }
-    .bottom .related {
-      grid-column: 1 / -1;
+    .bottom .profile {
+      display: contents;
     }
-    .bottom .related > :global(:first-child) {
-      border-top: 1px solid var(--line);
+    .bottom .details {
+      border: 0;
+      padding: 0 0 0 20px;
+      border-left: 1px solid var(--line);
     }
   }
-  /* Under the list in a narrow window. The whole place scrolls, not the panel. */
   @media (max-width: 675px) {
     .side,
     .bottom {
-      --inset: 14px;
       display: block;
       flex: 0 0 auto;
       max-height: none;
-      padding: 0 var(--inset) 6px;
       overflow: visible;
       border-left: 0;
       border-top: 1px solid var(--line);
     }
-    .bottom .identity > :global(.gallery) {
-      margin-inline: calc(-1 * var(--inset));
-      border-radius: 0;
+    .dialog {
+      --poster: 108px;
+      grid-template-columns: 1fr;
     }
-    .bottom .inventory > :global(section:first-child) {
-      padding-top: 12px;
+    .dialog .profile {
+      display: contents;
+    }
+    /* A media mark in the grid should open its preview near the top. */
+    .dialog .media {
+      grid-row: 2;
+    }
+    :is(.bottom, .dialog) .media {
+      padding: 12px 0;
+      border-left: 0;
       border-top: 1px solid var(--line);
     }
   }

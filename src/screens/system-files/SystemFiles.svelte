@@ -142,7 +142,7 @@
   {/if}
 
   {#if files}
-    <div class="split">
+    <div class={['split', { browse: !!focused }]}>
       <div>
         {#each groups as name (name)}
           {const own = $derived(shown.filter((file) => file.group === name))}
@@ -174,11 +174,13 @@
         {/if}
       </div>
       {#if focused}
-        <FileDetails
-          file={focused}
-          exportTarget={place.exportTarget}
-          onlocate={() => (locating = focused!)}
-        />
+        {#key focused.id}
+          <FileDetails
+            file={focused}
+            exportTarget={place.exportTarget}
+            onlocate={() => (locating = focused!)}
+          />
+        {/key}
       {/if}
     </div>
   {/if}
@@ -194,6 +196,10 @@
 
 <style>
   .filters {
-    margin-bottom: 17px;
+    margin-bottom: 14px;
+  }
+  .filters > :global(div) {
+    flex: 1 1 145px;
+    max-width: 260px;
   }
 </style>

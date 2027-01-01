@@ -27,13 +27,28 @@
   </section>
 {/snippet}
 
-<Dialog title={problem.name} {onclose}>
+<Dialog title={problem.name} width={800} {onclose}>
   <p>{problem.evidence} {problem.consequence}</p>
-  {#if problem.expected}{@render facts(t.expected, problem.expected)}{/if}
-  {#if problem.current}{@render facts(t.current, problem.current)}{/if}
+  <div class="comparison">
+    {#if problem.expected}{@render facts(t.expected, problem.expected)}{/if}
+    {#if problem.current}{@render facts(t.current, problem.current)}{/if}
+  </div>
   {#snippet actions()}
     <Button kind="plain" onclick={onclose}>{text.common.cancel}</Button>
     <Button icon="folder" onclick={onlocate}>{t.locateOriginal}</Button>
     <Button kind="primary" icon="check" onclick={onaccept}>{t.useCurrent}</Button>
   {/snippet}
 </Dialog>
+
+<style>
+  .comparison {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+    gap: 16px;
+  }
+  .comparison .part {
+    margin: 0;
+    padding-top: 12px;
+    border-top: 1px solid var(--line);
+  }
+</style>

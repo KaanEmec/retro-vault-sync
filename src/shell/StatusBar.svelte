@@ -25,7 +25,7 @@
     align-items: center;
     flex-wrap: wrap;
     gap: 8px 17px;
-    padding: 9px var(--pad);
+    padding: 6px var(--pad);
     background: var(--bar);
     border-top: 1px solid var(--line);
     font-size: 12px;
