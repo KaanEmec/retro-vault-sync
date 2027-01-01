@@ -1182,3 +1182,32 @@ fn a_report_for_a_launcher_that_takes_only_games_starts_with_what_stays() {
         }
     }
 }
+
+/// A launcher writes its settings when it first starts, which can be after the second export.
+#[test]
+fn a_folder_that_was_just_exported_to_takes_the_next_export() {
+    let desk = Desk::with_games();
+    let mut seen = Vec::new();
+    for target in formats::rules::all() {
+        let card = desk.path(&target.id);
+        fs::create_dir(&card).unwrap();
+        let plan = plan_export(&desk.app, everything(&desk, &target.id, &target.id)).unwrap();
+        // These first ask where their files will be on the device.
+        if plan.blockers.iter().any(|blocker| matches!(blocker, Blocker::DeviceRoot { .. })) {
+            continue;
+        }
+        is_done(&export(&desk, &target.id, &target.id));
+        let place = inspect_destination(&desk.app, card).unwrap();
+        assert_eq!(place.problem, None, "{}", target.id);
+        if let Some(detected) = place.detected {
+            assert_eq!(detected.product, target.product, "{}", target.id);
+            seen.push(&*target.product);
+        }
+    }
+    assert!(seen.contains(&"es-de") && seen.contains(&"retrodeck"), "{seen:?}");
+
+    // ES-DE before version 3 kept its lists elsewhere, and the app can't write those.
+    let old = desk.path("old");
+    fixtures::write(&old, ".emulationstation/settings/es_settings.xml", b"");
+    assert_eq!(inspect_destination(&desk.app, old).unwrap().problem, Some("unsupported"));
+}

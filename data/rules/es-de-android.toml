@@ -89,6 +89,7 @@ play_time = { name = "playtime" }
 last_played = { name = "lastplayed" }
 emulator = { name = "altemulator", changed = "only an emulator that ES-DE lists for the console is used" }
 
+# The settings come with its first start, so a folder that only got an export has none.
 [[detect]]
-all = ["ES-DE/settings/es_settings.xml", "ES-DE/gamelists"]
+all = ["ES-DE/gamelists"]
 version = "3.0 or later"
