@@ -20,7 +20,8 @@
       aria-pressed={app.layout === layout}
       onclick={() => app.setLayout(layout)}
     >
-      <Icon name={icon} />
+      <Icon name={icon} size={17} />
+      {#if app.layout === layout}<span>{text.vault.layouts[layout]}</span>{/if}
     </button>
   {/each}
 </div>
@@ -28,24 +29,32 @@
 <style>
   div {
     display: flex;
-    gap: 2px;
+    gap: 1px;
     margin-left: auto;
     padding: 2px;
     border-radius: calc(var(--radius) + 2px);
-    background: var(--soft);
+    background: var(--bar);
+    border: 1px solid var(--line);
   }
   button {
-    display: grid;
-    place-items: center;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    justify-content: center;
     min-height: var(--compact);
     padding: 3px 8px;
-    border: 1px solid transparent;
+    font-size: 12px;
+    font-weight: 600;
     color: var(--muted);
   }
   button[aria-pressed='true'] {
-    color: var(--accent);
-    background: var(--raised);
-    border-color: var(--line);
-    box-shadow: 0 1px 3px #1112;
+    color: var(--on-accent);
+    background: var(--accent);
+  }
+  button[aria-pressed='true']:hover {
+    background: var(--accent);
+  }
+  :global(:where(.w605)) span {
+    display: none;
   }
 </style>

@@ -687,6 +687,12 @@
     display: block;
     color: var(--muted);
   }
+  @media (max-height: 480px) {
+    .results > .split {
+      flex: none;
+      height: max(260px, 70vh);
+    }
+  }
   /* Narrow windows: one game at a time, chosen from a menu. */
   @media (max-width: 909px) {
     .menu {

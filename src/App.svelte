@@ -112,11 +112,13 @@
 <style>
   .body {
     flex: 1 1 0;
-    display: flex;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
     min-height: 0;
   }
   main {
-    flex: 1;
+    grid-area: 2 / 2;
     display: flex;
     flex-direction: column;
     min-height: 0;
@@ -136,7 +138,11 @@
   }
   @media (max-width: 880px) {
     .body {
-      flex-direction: column;
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: auto auto minmax(0, 1fr);
+    }
+    main {
+      grid-area: 3 / 1;
     }
   }
 </style>

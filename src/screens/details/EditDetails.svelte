@@ -17,6 +17,7 @@
   import type { DetailChanges, Field, GameDetails } from '../../lib/types'
   import Button from '../../parts/Button.svelte'
   import Dialog from '../../parts/Dialog.svelte'
+  import Icon from '../../parts/Icon.svelte'
   import Notice from '../../parts/Notice.svelte'
   import TextField from '../../parts/TextField.svelte'
   import Disclosure from './Disclosure.svelte'
@@ -160,6 +161,7 @@
     <TextField
       name={field}
       label={text.fields[field]}
+      placeholder={field === 'title' && !shown('title') ? game.title : undefined}
       bind:value={draft[field]!}
       hint={hint(field)}
       error={tried ? errors[field] : undefined}
@@ -171,7 +173,7 @@
 {/snippet}
 
 <Dialog title={text.editDetails.title} width={600} onclose={leave}>
-  <p>{text.editDetails.intro(game.files[0]?.name)}</p>
+  <p class="source"><Icon name="shield" />{text.editDetails.intro(game.files[0]?.name)}</p>
   {#if problem}
     <Notice
       icon="missing"
@@ -207,19 +209,21 @@
       </Disclosure>
     </div>
   </form>
-  {#if fields.some((field) => !isOriginal(field))}
-    <Button
-      kind="link"
-      icon="undo"
-      onclick={() => {
-        for (const field of fields) draft[field] = original(field)
-        form.querySelector('input')?.focus()
-      }}
-    >
-      {text.editDetails.useAll}
-    </Button>
-  {/if}
   {#snippet actions()}
+    {#if fields.some((field) => !isOriginal(field))}
+      <span class="reset">
+        <Button
+          kind="link"
+          icon="undo"
+          onclick={() => {
+            for (const field of fields) draft[field] = original(field)
+            form.querySelector('input')?.focus()
+          }}
+        >
+          {text.editDetails.useAll}
+        </Button>
+      </span>
+    {/if}
     <Button kind="plain" onclick={leave}>{text.common.cancel}</Button>
     <Button kind="primary" icon="check" type="submit" form="{id}-form" disabled={saving}>
       {text.editDetails.save}
@@ -238,6 +242,21 @@
 {/if}
 
 <style>
+  .source {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 9px 11px;
+    background: var(--bar);
+    border-radius: var(--radius);
+    font-size: 12px;
+  }
+  .source :global(svg) {
+    color: var(--accent);
+  }
+  .reset {
+    margin-right: auto;
+  }
   .grid {
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -251,6 +270,17 @@
   }
   .edit > :global(.field) {
     margin: 0;
+  }
+  .edit :global(input[name='title']) {
+    font-weight: 600;
+    font-size: 15px;
+  }
+  .edit :global(input::placeholder) {
+    color: var(--muted);
+    font-weight: 400;
+  }
+  .more {
+    border-top: 1px solid var(--line);
   }
   /* On the line of the label, after the field for the keyboard. */
   .back {

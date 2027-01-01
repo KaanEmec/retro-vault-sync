@@ -299,7 +299,7 @@
 </script>
 
 <section class="part" aria-label={words.titles}>
-  <h3 class="kicker">{words.titles}</h3>
+  <h3 id="databases" tabindex="-1">{words.titles}</h3>
   {#if note}
     <Notice icon="verified" tone="good" role="status" title={note.title} text={note.text}>
       {#snippet action()}

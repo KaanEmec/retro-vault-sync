@@ -58,6 +58,38 @@ test('deleting a list leaves every game, tag and tick as it was', async () => {
   expect(app.selected.size).toBe(1)
 })
 
+test('a list opens a game for editing and keeps its position and focus on return', async () => {
+  const { user } = await openLists((world) => {
+    world.gameLists = [{ id: 1, name: 'Weekend', rule: null, games: [21, 1] }]
+  })
+  const game = await panel('Weekend').findByRole('button', { name: 'Alpine Run' })
+  await user.click(game)
+  const details = await screen.findByRole('dialog', { name: 'Game details' })
+  await user.click(await within(details).findByRole('button', { name: 'Edit details' }))
+  const title = await screen.findByLabelText('Title')
+  await user.clear(title)
+  await user.type(title, 'Summit Run')
+  await user.click(button('Save changes'))
+  await waitFor(() => expect(order('Weekend')).toEqual(['Summit Run', 'Arc Drift']))
+  await user.click(within(details).getByRole('button', { name: 'Close' }))
+  expect(game).toHaveFocus()
+})
+
+test('the first list can start from either method and previews a rule before saving', async () => {
+  const { user, world } = await openLists((world) => (world.gameLists = []))
+  await user.click(button(/^Choose games by hand/))
+  expect(dialog().getByRole('radio', { name: /^Chosen by hand/ })).toBeChecked()
+  await user.click(dialog().getByRole('button', { name: 'Cancel' }))
+  await user.click(button(/^Create a rule/))
+  expect(dialog().getByRole('radio', { name: /^By a rule/ })).toBeChecked()
+  await user.type(dialog().getByLabelText('Search words'), 'racing')
+  await user.click(dialog().getByRole('checkbox', { name: 'Favourites only' }))
+  expect(await dialog().findByText('2 games match now')).toBeVisible()
+  await user.click(dialog().getByRole('radio', { name: /^Chosen by hand/ }))
+  expect(dialog().queryByLabelText('Search words')).toBeNull()
+  expect(world.gameLists).toEqual([])
+})
+
 test('an empty list says how to fill it and has nothing to export', async () => {
   const { user, world } = await openLists((world) => (world.gameLists = []))
   expect(screen.getByText(/^No lists yet/)).toBeVisible()

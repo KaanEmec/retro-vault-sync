@@ -52,6 +52,19 @@ test('files are listed with names, paths, sizes and checks', async () => {
   expect(within(panel()).getByText('Not checked yet')).toBeVisible()
 })
 
+test('inspector shortcuts focus the section and open files without changing the game', async () => {
+  const { user } = await openGame('Blue Meridian')
+  await user.click(button('Files', panel()))
+  const roms = button(/^ROM files/, panel())
+  await waitFor(() => expect(roms).toHaveFocus())
+  expect(roms).toHaveAttribute('aria-expanded', 'true')
+  await user.click(button('Media', panel()))
+  expect(document.activeElement).toContainElement(button('Manage', panel()))
+  await user.click(button('Metadata', panel()))
+  expect(document.activeElement).toHaveTextContent('Northstar Studio')
+  expect(focusedRow()).toBe(row('Blue Meridian'))
+})
+
 test('a needed system file leads to its place', async () => {
   const { user } = await openGame('Blue Meridian')
   await user.click(within(panel()).getByText('Related system files'))
@@ -108,6 +121,22 @@ test('each detail says where its value came from, also one that was accepted', a
   )
   expect(origin('Players')).toHaveTextContent('Edited by you')
   expect(origin('Developer')).toHaveTextContent('From OLD CARD · ES-DE')
+})
+
+test('a file-derived title is a hint until it is typed, never an automatic edit', async () => {
+  const { user } = await edit('Alpine Run', {
+    arrange: (_, api) => {
+      const read = api.gameDetails
+      api.gameDetails = async (id) => {
+        const game = await read(id)
+        return { ...game, fields: game.fields.filter(({ field }) => field !== 'title') }
+      }
+    },
+  })
+  expect(field('Title')).toHaveAttribute('placeholder', 'Alpine Run')
+  expect(field('Title')).toHaveValue('')
+  await user.click(button('Cancel'))
+  expect(screen.queryByRole('dialog')).toBeNull()
 })
 
 test('a new title is saved and the file keeps its name', async () => {

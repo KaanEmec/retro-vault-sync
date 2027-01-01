@@ -5,7 +5,7 @@
   color-scheme: light dark;
 
   --bg: light-dark(#fff, #191d24);
-  --bar: light-dark(#f4f6f9, #13171d);
+  --bar: light-dark(#f2f5f9, #131a24);
   --raised: light-dark(#fff, #202630);
   --soft: light-dark(#e9eef3, #2a323f);
   --line: light-dark(#dce2e9, #343e4c);
@@ -13,7 +13,7 @@
   --field: light-dark(#8490a1, #75849a);
   --text: light-dark(#192637, #eff5fd);
   --muted: light-dark(#506077, #afbdd1);
-  --accent: light-dark(#086187, #82d4ff);
+  --accent: light-dark(#00675c, #6ce6c8);
   --on-accent: light-dark(#fff, #062839);
   --tint: color-mix(in srgb, var(--accent) 11%, var(--bg));
   --sun: light-dark(#d55621, #ff9b64);
@@ -36,7 +36,7 @@
   --mark-5: light-dark(#12745f, #62daba);
 
   --radius: 6px;
-  --control: 32px;
+  --control: 34px;
   --compact: 28px;
   --task-width: 980px;
   --task-inset: max(var(--panel), (100% - var(--task-width)) / 2);
@@ -148,6 +148,11 @@ button:not(:disabled, [aria-disabled='true']):hover {
 :focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
+}
+:is(h2, h3)[tabindex='-1']:focus-visible {
+  outline: none;
+  text-decoration: underline 2px var(--accent);
+  text-underline-offset: 4px;
 }
 input[type='checkbox'] {
   appearance: auto;

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { app, type Place } from '../../lib/app.svelte'
   import { isFree } from '../../lib/keys'
+  import { text } from '../../lib/text'
   import TaskHead from '../../parts/TaskHead.svelte'
   import Results from './Results.svelte'
   import Running from './Running.svelte'
@@ -27,8 +28,13 @@
 </script>
 
 <svelte:window {onkeydown} />
-<div class="find">
-  <TaskHead title={find.title} steps={find.steps} {step} />
+<TaskHead
+  title={find.title}
+  icon="search"
+  context={text.common.games(choosing ? (place.games?.length ?? 0) : (status?.games ?? 0))}
+  steps={find.steps}
+  {step}
+>
   {#if choosing && place.games}
     <Setup
       games={place.games}
@@ -49,13 +55,4 @@
       onagain={(games) => app.go({ name: 'find', games, scope: status.scope })}
     />
   {/if}
-</div>
-
-<style>
-  .find {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    min-height: 0;
-  }
-</style>
+</TaskHead>

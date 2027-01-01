@@ -63,7 +63,7 @@ test('Game details looks up one game, asks once what is sent, and after Not now 
 
   await user.click(button('Done'))
   await user.click(railItem('Settings'))
-  const part = await screen.findByText('Online sources')
+  const part = await screen.findByRole('heading', { name: 'Online sources' })
   expect(part.parentElement).toHaveTextContent(/libretro thumbnails\s*Not allowed/)
   await user.click(button('Allow libretro thumbnails'))
   await waitFor(() => expect(world.thumbnailsAllowed).toBe(true))

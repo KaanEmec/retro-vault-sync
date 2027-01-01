@@ -76,6 +76,9 @@
 </div>
 
 <style>
+  .page {
+    padding-inline: max(var(--panel), (100% - var(--task-width))/2);
+  }
   small {
     display: inline-flex;
     align-items: center;

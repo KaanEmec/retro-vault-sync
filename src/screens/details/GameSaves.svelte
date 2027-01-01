@@ -14,6 +14,10 @@
     onchange: (game: GameDetails) => void
   }
   let { game, onchange }: Props = $props()
+  let copies = $state<ReturnType<typeof Disclosure>>()
+  export function reveal() {
+    return copies?.reveal()
+  }
   const t = text.saves
 
   /** The copy that the person is asked about before it goes. */
@@ -32,7 +36,7 @@
 
 {#if game.saves.length}
   <div class="saves">
-    <Disclosure icon="shield" label={`${t.title} · ${game.saves.length}`}>
+    <Disclosure bind:this={copies} icon="shield" label={`${t.title} · ${game.saves.length}`}>
       <ul>
         {#each game.saves as copy (copy.id)}
           <li>

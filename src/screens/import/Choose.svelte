@@ -273,7 +273,8 @@
   }
   .tabs [aria-pressed='true'] {
     background: var(--raised);
-    color: var(--text);
+    color: var(--accent);
+    font-weight: 650;
   }
   .row {
     display: grid;
@@ -292,6 +293,7 @@
   }
   .row:has(:global(input:checked)) {
     background: var(--tint);
+    box-shadow: inset 3px 0 var(--accent);
   }
   .head {
     min-height: 34px;

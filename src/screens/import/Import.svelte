@@ -61,39 +61,42 @@
 
 <div class="wizard">
   <TaskHead
-    title={wizard.step === 'source' ? text.import.title : `${text.import.title} · ${name}`}
+    title={text.import.title}
+    icon="import"
+    context={name}
     steps={steps.map((step) => text.import.steps[step])}
     step={at}
     onstep={(i) => wizard.go(steps[i]!)}
-  />
-  {#if wizard.step === 'source'}
-    {#if wizard.reading === 'scan'}
-      <Reading {name} />
-    {:else if wizard.reading === 'problem'}
-      <ScanProblem
-        {name}
-        path={wizard.path!}
-        problem={wizard.problem}
-        onback={() => (wizard.reading = 'idle')}
-        onretry={() => wizard.scan()}
-        onlocate={(configured, folder) => wizard.locate(configured, folder)}
-      />
-    {:else}
-      <Source />
+  >
+    {#if wizard.step === 'source'}
+      {#if wizard.reading === 'scan'}
+        <Reading {name} />
+      {:else if wizard.reading === 'problem'}
+        <ScanProblem
+          {name}
+          path={wizard.path!}
+          problem={wizard.problem}
+          onback={() => (wizard.reading = 'idle')}
+          onretry={() => wizard.scan()}
+          onlocate={(configured, folder) => wizard.locate(configured, folder)}
+        />
+      {:else}
+        <Source />
+      {/if}
+    {:else if wizard.plan && wizard.choices}
+      {#if wizard.step === 'what'}
+        <What {name} />
+      {:else if wizard.step === 'games'}
+        <Choose />
+      {:else if wizard.step === 'matches'}
+        <Matches {name} />
+      {:else if wizard.step === 'compare'}
+        <Compare {name} />
+      {:else}
+        <Summary {name} />
+      {/if}
     {/if}
-  {:else if wizard.plan && wizard.choices}
-    {#if wizard.step === 'what'}
-      <What {name} />
-    {:else if wizard.step === 'games'}
-      <Choose />
-    {:else if wizard.step === 'matches'}
-      <Matches {name} />
-    {:else if wizard.step === 'compare'}
-      <Compare {name} />
-    {:else}
-      <Summary {name} />
-    {/if}
-  {/if}
+  </TaskHead>
 </div>
 
 <style>
@@ -143,9 +146,6 @@
     }
   }
   @media (max-height: 480px) {
-    .wizard {
-      overflow: auto;
-    }
     .wizard :global(.body) {
       flex: none;
       overflow: visible;

@@ -23,7 +23,12 @@
   {const here = $derived(isHere(place))}
   <button
     type="button"
-    class={{ here, lists: place.name === 'lists' }}
+    class={{
+      here,
+      section: place.name === 'vault' && app.place.name === 'vault',
+      warn: place.name === 'attention',
+    }}
+    title={label}
     aria-current={here ? 'page' : undefined}
     onclick={() => app.go(place)}
   >
@@ -35,161 +40,183 @@
 {/snippet}
 
 <nav class={{ open }} aria-label={text.shell.main}>
-  {@render item(games({ kind: 'all' }), text.shell.allGames, 'stack', summary.games)}
-  {@render item(games({ kind: 'favorites' }), text.shell.favorites, 'star', summary.favorites)}
-  {@render item({ name: 'attention' }, text.shell.attention, 'warn', summary.problems)}
-  {@render item({ name: 'system-files' }, text.shell.systemFiles, 'chip')}
-  <div class="collections">
-    {#if summary.systems.length}
-      <h2 class="kicker">{text.shell.systems}</h2>
-      {#each summary.systems as { id, name, games: count } (id)}
-        {@render item(games({ kind: 'system', system: id }), name, null, count, id)}
-      {/each}
-    {/if}
+  <div class="places">
+    {@render item(games({ kind: 'all' }), text.shell.allGames, 'stack', summary.games)}
     {@render item({ name: 'lists' }, text.shell.gameLists, 'list', summary.gameLists.length)}
-    {#if summary.tags.length}
-      <h2 class="kicker">{text.shell.tags}</h2>
-      {#each summary.tags as tag (tag.id)}
-        {@render item(games({ kind: 'tag', tag: tag.id }), tag.name, 'tag', tag.games)}
-      {/each}
-    {/if}
+    {@render item({ name: 'attention' }, text.shell.attention, 'warn', summary.problems)}
+    {@render item({ name: 'system-files' }, text.shell.systemFiles, 'chip')}
+    <div class="lower">
+      {@render item({ name: 'activity' }, text.shell.activity, 'clock')}
+      {@render item({ name: 'settings' }, text.shell.settings, 'settings')}
+    </div>
   </div>
-  <div class="lower">
-    {@render item({ name: 'activity' }, text.shell.activity, 'clock')}
-    {@render item({ name: 'settings' }, text.shell.settings, 'settings')}
-  </div>
+  {#if app.place.name === 'vault'}
+    <div class="collections">
+      {@render item(games({ kind: 'favorites' }), text.shell.favorites, 'star', summary.favorites)}
+      {#if summary.systems.length}
+        <h2 class="kicker">{text.shell.systems}</h2>
+        {#each summary.systems as { id, name, games: count } (id)}
+          {@render item(games({ kind: 'system', system: id }), name, null, count, id)}
+        {/each}
+      {/if}
+      {#if summary.tags.length}
+        <h2 class="kicker">{text.shell.tags}</h2>
+        {#each summary.tags as tag (tag.id)}
+          {@render item(games({ kind: 'tag', tag: tag.id }), tag.name, 'tag', tag.games)}
+        {/each}
+      {/if}
+    </div>
+  {/if}
 </nav>
 
 <style>
   nav {
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
-    flex: 0 0 clamp(193px, 17.6cqw, 236px);
-    padding: 12px 9px;
-    overflow-y: auto;
-    background: var(--bar);
-    border-right: 1px solid var(--line);
-  }
-  .collections {
     display: contents;
   }
-  @media (min-width: 881px) and (min-height: 540px) {
-    .collections {
-      display: block;
-      overflow-y: auto;
-      padding: 3px;
-      margin: 0 -3px;
-      min-height: 100px;
-      scrollbar-width: thin;
-      scroll-padding-block: calc(var(--control) + 8px);
-    }
-    /* Keep Game lists between systems and tags, even as either list grows. */
-    .lists {
-      position: sticky;
-      inset-block: 0;
-      margin-top: 8px;
-    }
-    .lists:not(.here, :hover) {
-      background: var(--bar);
-    }
-  }
-  .kicker {
-    margin: 17px 10px 6px;
-    line-height: 1.4;
-  }
+  .places,
+  .lower,
   button {
     display: flex;
     align-items: center;
-    gap: 10px;
-    width: 100%;
-    min-height: var(--control);
-    padding: 6px 10px;
-    text-align: left;
-    font-weight: 485;
-    flex: none;
+    gap: 8px;
   }
-  button > :global(svg) {
+  .places {
+    grid-area: 1 / 1 / 2 / -1;
+    padding-inline: var(--pad);
+    background: #142439;
+    color: #ccdaed;
+    --soft: #263d57;
+    --accent: #75efd2;
+    --muted: #bdd0e8;
+    overflow-x: auto;
+    scrollbar-width: thin;
+  }
+  .lower {
+    margin-left: auto;
+  }
+  button {
+    padding: 6px 10px;
+    min-height: var(--control);
+    text-align: left;
+  }
+  .places button {
+    border-radius: 0;
+    min-height: 42px;
+    flex: none;
+    font-weight: 550;
+    white-space: nowrap;
+  }
+  .places :is(.here, .section) {
+    color: var(--accent);
+    box-shadow: inset 0 -3px;
+    background: linear-gradient(to top, #71ffdd14, transparent);
+  }
+  .places small {
+    background: #ffffff14;
+    color: inherit;
+    padding: 1px 6px;
+    border-radius: 5px;
+  }
+  .warn small {
+    color: #ffcf94;
+    background: #ffac521f;
+  }
+  .collections {
+    grid-area: 2 / 1;
+    width: clamp(200px, 18cqw, 255px);
+    overflow-y: auto;
+    padding: 12px 9px;
+    background: var(--bar);
+    border-right: 1px solid var(--line);
+    scrollbar-width: thin;
+  }
+  .collections button {
+    width: 100%;
+  }
+  .collections .here {
+    background: var(--tint);
+    color: var(--accent);
+    box-shadow: inset 3px 0;
+    font-weight: 625;
+  }
+  .collections span {
+    flex: 1;
+  }
+  .collections :global(svg) {
     color: var(--muted);
   }
-  i {
-    width: 7px;
-    height: 7px;
-    margin: 0 5px 0 4px;
-    border-radius: 50%;
-    flex: none;
+  .collections button:first-child :global(svg) {
+    color: var(--warn);
   }
-  span {
-    flex: 1;
+  .kicker {
+    margin: 18px 10px 6px;
+  }
+  i {
+    width: 9px;
+    height: 9px;
+    margin-inline: 4px;
+    border-radius: 3px;
+    transform: skew(-12deg);
+    flex: none;
   }
   small {
     font-size: 11px;
   }
-  .here {
-    background: var(--tint);
-    box-shadow: inset 3px 0;
-    color: var(--accent);
-  }
-  .here :is(small, span),
-  .here > :global(svg) {
-    color: inherit;
-  }
-  .here span {
-    font-weight: 625;
-  }
-  .lower {
-    margin-top: auto;
-    padding-top: 8px;
-    flex: none;
-  }
-  .lower::before {
-    content: '';
-    display: block;
-    border-top: 1px solid var(--line);
-    margin-bottom: 10px;
-  }
-  @media (pointer: coarse) {
-    button {
-      min-height: 40px;
-    }
-  }
   @media (max-width: 1050px) {
-    nav {
-      flex-basis: 182px;
-      padding-inline: 7px;
+    .places,
+    .lower {
+      gap: 3px;
     }
     button {
-      font-size: 12px;
-      gap: 6px;
       padding-inline: 7px;
+      gap: 6px;
     }
   }
   @media (max-width: 880px) {
-    nav {
+    .collections {
       display: none;
     }
-    nav.open {
+    .open .collections {
       display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      flex: 0 1 auto;
-      max-height: 60%;
-      border-right: 0;
+      grid-template-columns: repeat(auto-fit, minmax(min(185px, 100%), 1fr));
+      width: auto;
+      max-height: 35vh;
       border-bottom: 1px solid var(--line);
     }
-    .open .kicker {
-      grid-column: 1 / -1;
-      margin-top: 5px;
+    .kicker {
+      grid-column: 1/-1;
+      margin-top: 6px;
     }
-    .open .lower {
-      display: contents;
+    .lower span {
+      position: absolute;
+      clip-path: inset(50%);
+      width: 1px;
+      height: 1px;
     }
-    .open .lower::before {
-      display: none;
+    .places {
+      padding-inline: 6px;
     }
   }
-  @media (max-width: 500px) {
-    nav.open {
-      grid-template-columns: 1fr 1fr;
+  @media (max-width: 710px) {
+    .places small {
+      display: none;
+    }
+    .places > button:nth-child(n + 3) span {
+      position: absolute;
+      clip-path: inset(50%);
+      width: 1px;
+      height: 1px;
+    }
+  }
+  @media (max-width: 420px) {
+    .places > button:first-child span {
+      position: absolute;
+      clip-path: inset(50%);
+      width: 1px;
+      height: 1px;
+    }
+    .places button {
+      padding-inline: 5px;
     }
   }
 </style>

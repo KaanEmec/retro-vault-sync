@@ -82,21 +82,21 @@
   {:else if status.state === 'stopped'}
     <Notice icon="shield" title={find.stoppedTitle} text={find.stoppedText} />
   {/if}
-  <div class="actions">
-    <Button kind="link" onclick={onresults}>{find.seeResults}</Button>
-    {#if paused}
-      <Button
-        kind="primary"
-        icon="play"
-        onclick={() => run(async () => (app.lookup = await api.continueLookup()))}
-      >
-        {find.continue}
-      </Button>
-    {:else}
-      <Button icon="pause" onclick={() => run(() => api.stopLookup())}>{find.stop}</Button>
-    {/if}
-  </div>
 </div>
+<footer class="task-dock">
+  <Button kind="link" onclick={onresults}>{find.seeResults}</Button>
+  {#if paused}
+    <Button
+      kind="primary"
+      icon="play"
+      onclick={() => run(async () => (app.lookup = await api.continueLookup()))}
+    >
+      {find.continue}
+    </Button>
+  {:else}
+    <Button icon="pause" onclick={() => run(() => api.stopLookup())}>{find.stop}</Button>
+  {/if}
+</footer>
 
 <style>
   .symbol {

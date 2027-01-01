@@ -42,7 +42,7 @@
 </script>
 
 <header>
-  {#if vaultOpen && !app.inTask}
+  {#if vaultOpen && app.place.name === 'vault'}
     <span class="toggle">
       <Button
         kind="icon"
@@ -97,8 +97,17 @@
     flex-wrap: wrap;
     gap: 12px;
     padding: 9px var(--pad);
-    background: var(--bar);
-    border-bottom: 1px solid var(--line);
+    --accent: #75efd2;
+    --on-accent: #092735;
+    --sun: #ffa365;
+    --text: #f8fbff;
+    --muted: #bdd0e8;
+    --line: #3e536c;
+    --raised: #20344d;
+    --soft: #314966;
+    color: var(--text);
+    background: #142439;
+    border-bottom: 1px solid #ffffff14;
   }
   .toggle {
     display: none;

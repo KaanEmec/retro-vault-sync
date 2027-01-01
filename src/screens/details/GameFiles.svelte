@@ -16,6 +16,10 @@
     onchange: (game: GameDetails) => void
   }
   let { game, onchange }: Props = $props()
+  let roms: ReturnType<typeof Disclosure>
+  export function reveal() {
+    return roms.reveal()
+  }
 
   async function useTitle(title: string) {
     try {
@@ -43,7 +47,7 @@
 </script>
 
 <div class="files">
-  <Disclosure {icon} {label}>
+  <Disclosure bind:this={roms} {icon} {label}>
     <div class="file">
       <Icon name={known?.verified ? 'verified' : known ? 'check' : 'unknown'} />
       <div>

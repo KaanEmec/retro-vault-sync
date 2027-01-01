@@ -3,7 +3,7 @@
   import { api } from '../../lib/api'
   import { app } from '../../lib/app.svelte'
   import { bytes } from '../../lib/format'
-  import { markedMedia } from '../../lib/media'
+  import { markedMedia, mediaIcon } from '../../lib/media'
   import { text } from '../../lib/text'
   import type { GameDetails, LocateTarget, MediaType } from '../../lib/types'
   import Button from '../../parts/Button.svelte'
@@ -38,6 +38,24 @@
 
   let game = $state.raw<GameDetails | null>(null)
   let pane: HTMLElement
+  let metadata = $state<HTMLElement>()
+  let artwork = $state<HTMLElement>()
+  let files = $state<ReturnType<typeof GameFiles>>()
+  let saves = $state<ReturnType<typeof GameSaves>>()
+
+  const cover = $derived(game && mainOf(game.media, 'cover'))
+  let failedCover = $state<number | null>(null)
+  const thumbnail = $derived(
+    cover && cover.status !== 'missing' && cover.fileId !== failedCover
+      ? api.pictureUrl(cover.fileId, 'small')
+      : null,
+  )
+
+  function jump(section: HTMLElement | undefined) {
+    section?.focus({ preventScroll: true })
+    section?.scrollIntoView?.({ block: 'start' })
+  }
+
   /** Another game starts with the first kind again. */
   let kind = $derived.by<MediaType>(() => {
     void gameId
@@ -126,109 +144,132 @@
     >
       {text.details.reviewMatch}
     </Button>
-  {:else}
-    <Button kind="link" icon="edit" onclick={() => (open = { dialog: 'edit', game })}>
-      {game.edited ? text.vault.edited : text.details.edit}
-    </Button>
   {/if}
 {/snippet}
 
 <aside aria-label={text.details.label} class={layout} bind:this={pane}>
   {#if game}
-    <div class="profile">
-      <div class="identity">
-        <div class="head">
-          <div>
-            <h3>{game.title}</h3>
-            <small>
-              {[
-                app.systemName(game.system),
-                game.region,
-                game.fields.find(({ field }) => field === 'revision')?.value,
-                game.bytes && bytes(game.bytes),
-              ]
-                .filter(Boolean)
-                .join(' · ')}
-            </small>
+    <div class="identity">
+      <div class="head">
+        {#if thumbnail}
+          <img class="haze" src={thumbnail} alt="" />
+          <img
+            class="cover"
+            src={thumbnail}
+            alt=""
+            onerror={() => (failedCover = cover?.fileId ?? null)}
+          />
+        {:else}
+          <div class="cover fallback" aria-hidden="true">
+            <Icon name={mediaIcon('physical_media', game.system)} size={26} />
           </div>
-          <div class={['favorite', { on: game.favorite }]}>
-            <Button
-              kind="icon"
-              label={game.favorite ? text.details.dropFavorite : text.details.addFavorite}
-              onclick={() => game && run(api.setFavorite([game.id], !game.favorite))}
-            >
-              <Icon name="star" filled={game.favorite} />
-            </Button>
+        {/if}
+        <div class="title">
+          <h3>{game.title}</h3>
+          <small>
+            {[
+              app.systemName(game.system),
+              game.region,
+              game.fields.find(({ field }) => field === 'revision')?.value,
+              game.bytes && bytes(game.bytes),
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </small>
+          <div class="line status">
+            <Status status={game.status} missingDisc={game.missingDisc} set={game.arcadeSet} />
+            {@render issue(game)}
           </div>
         </div>
-        <div class="between status">
-          <Status status={game.status} missingDisc={game.missingDisc} set={game.arcadeSet} />
-          {@render issue(game)}
-        </div>
-        <div class="tags" bind:this={tags}>
-          {#each game.tags as tag (tag.id)}
-            <button
-              type="button"
-              class="chip"
-              aria-label={text.details.removeTag(tag.name)}
-              title={text.details.removeTag(tag.name)}
-              onclick={() => game && removeTag(game, tag.name)}
-            >
-              {tag.name}<Icon name="close" size={13} />
-            </button>
-          {/each}
-          <button
-            type="button"
-            class="chip new"
-            aria-label={text.details.addTagLabel}
-            onclick={() => game && (open = { dialog: 'tags', game })}
-          >
-            <Icon name="plus" size={13} />{text.details.addTag}
-          </button>
-          <span class="end">
-            {#if game.issue}
-              <Button
-                kind="link"
-                icon="edit"
-                onclick={() => game && (open = { dialog: 'edit', game })}
-              >
-                {text.details.edit}
-              </Button>
-            {/if}
-            <Button
-              kind="icon"
-              icon="more"
-              label={text.details.moreFor(game.title)}
-              onclick={() => game && (open = { dialog: 'more', game })}
-            />
-          </span>
-        </div>
-        <div class="between commands">
+        <div class={['favorite', { on: game.favorite }]}>
           <Button
-            kind="link"
-            icon="export"
-            onclick={() => game && app.go({ name: 'export', games: [game.id] })}
+            kind="icon"
+            label={game.favorite ? text.details.dropFavorite : text.details.addFavorite}
+            onclick={() => game && run(api.setFavorite([game.id], !game.favorite))}
           >
-            {text.details.exportGame}
-          </Button>
-          <Button
-            kind="link"
-            icon="search"
-            onclick={() => game && app.go({ name: 'find', games: [game.id], scope: 'one' })}
-          >
-            {find.fromDetails}
+            <Icon name="star" filled={game.favorite} />
           </Button>
         </div>
       </div>
-      <div class="details">
-        {#key game.id}
-          <Metadata {game} />
-          <GameFiles {game} onchange={show} />
-        {/key}
-        <GameSaves {game} onchange={show} />
+      <div class="commands">
+        <Button
+          kind="primary"
+          icon="edit"
+          onclick={() => game && (open = { dialog: 'edit', game })}
+        >
+          {game.edited && !game.issue ? text.vault.edited : text.details.edit}
+        </Button>
+        <Button
+          kind="plain"
+          icon="search"
+          label={find.fromDetails}
+          onclick={() => game && app.go({ name: 'find', games: [game.id], scope: 'one' })}
+        >
+          {find.fromTicked}
+        </Button>
+        <Button
+          kind="plain"
+          icon="export"
+          label={text.details.exportGame}
+          onclick={() => game && app.go({ name: 'export', games: [game.id] })}
+        >
+          {text.shell.export}
+        </Button>
+        <Button
+          kind="icon"
+          icon="more"
+          label={text.details.moreFor(game.title)}
+          onclick={() => game && (open = { dialog: 'more', game })}
+        />
       </div>
     </div>
-    <div class="media">
+    {#if layout === 'side'}
+      <div class="jumps">
+        <button type="button" onclick={() => jump(metadata)}>
+          <Icon name="list" size={14} />{text.details.metadata}
+        </button>
+        <button type="button" onclick={() => files?.reveal()}>
+          <Icon name="folder" size={14} />Files
+        </button>
+        {#if game.saves.length}
+          <button type="button" onclick={() => saves?.reveal()}>
+            <Icon name="shield" size={14} />{text.saves.title}
+          </button>
+        {/if}
+        <button type="button" onclick={() => jump(artwork)}>
+          <Icon name="image" size={14} />{text.details.media}
+        </button>
+      </div>
+    {/if}
+    <div class="details">
+      <div class="tags" bind:this={tags}>
+        {#each game.tags as tag (tag.id)}
+          <button
+            type="button"
+            class="chip"
+            aria-label={text.details.removeTag(tag.name)}
+            title={text.details.removeTag(tag.name)}
+            onclick={() => game && removeTag(game, tag.name)}
+          >
+            {tag.name}<Icon name="close" size={13} />
+          </button>
+        {/each}
+        <button
+          type="button"
+          class="chip new"
+          aria-label={text.details.addTagLabel}
+          onclick={() => game && (open = { dialog: 'tags', game })}
+        >
+          <Icon name="plus" size={13} />{text.details.addTag}
+        </button>
+      </div>
+      {#key game.id}
+        <div bind:this={metadata} tabindex="-1"><Metadata {game} /></div>
+        <GameFiles bind:this={files} {game} onchange={show} />
+      {/key}
+      <GameSaves bind:this={saves} {game} onchange={show} />
+    </div>
+    <div class="media" tabindex="-1" bind:this={artwork}>
       <MediaSection
         {game}
         {kinds}
@@ -305,47 +346,158 @@
 
 <style>
   aside {
-    --poster: 108px;
-    flex: 0 0 clamp(292px, 27cqw, 380px);
-    padding: 15px 16px;
+    --poster: 120px;
+    --edge: clamp(12px, 1.4cqw, 18px);
+    flex: 0 0 clamp(325px, 30cqw, 410px);
     overflow-y: auto;
-    background: var(--bar);
+    background: var(--raised);
     border-left: 1px solid var(--line);
+    scroll-padding-block: 46px 8px;
   }
-  .identity {
-    padding-bottom: 10px;
-  }
+
+  /* The title stays readable on a fixed dark surface regardless of the cover. */
   .head {
+    --muted: #d6e2ed;
+    --good: #86ebc6;
+    --bad: #ffb49e;
+    --warn: #ffcf8d;
+    --info: #d6c7ff;
+    --accent: #a2f3dd;
+    --soft: #ffffff1a;
     display: flex;
-    align-items: start;
-    gap: 10px;
+    align-items: center;
+    gap: 12px;
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    padding: 16px var(--edge);
+    color: #fff;
+    background: linear-gradient(115deg, #23465a, #14283d 68%, #1a3346);
+  }
+  .head::after {
+    content: '';
+    position: absolute;
+    right: 12px;
+    bottom: 0;
+    width: 38px;
+    height: 4px;
+    transform: skew(-28deg);
+    background: linear-gradient(
+      90deg,
+      #67d7bf 40%,
+      transparent 40% 47%,
+      #ffd181 47% 72%,
+      transparent 72% 79%,
+      #ff8858 79%
+    );
+  }
+  .haze {
+    position: absolute;
+    z-index: -1;
+    width: 70%;
+    height: 160%;
+    left: -12%;
+    object-fit: cover;
+    opacity: 0.23;
+    filter: blur(22px);
+    mask-image: linear-gradient(90deg, black 30%, transparent);
+  }
+  .cover {
+    width: 54px;
+    height: 68px;
+    flex: none;
+    object-fit: contain;
+    border-radius: 4px;
+    filter: drop-shadow(0 3px 5px #050c2080);
+  }
+  .fallback {
+    display: grid;
+    place-items: center;
+    background: linear-gradient(
+      145deg,
+      #27475b 57%,
+      #68d9be 57% 62%,
+      #f5bc70 62% 67%,
+      #f58256 67% 72%,
+      #142739 72%
+    );
+    color: #e1f1f5;
+    border: 1px solid #ffffff44;
+    padding-bottom: 12px;
+  }
+  .title {
+    flex: 1;
   }
   h3 {
-    margin-bottom: 3px;
-    font-size: 18px;
+    margin-bottom: 4px;
+    font-size: 19px;
+    line-height: 1.15;
+    letter-spacing: -0.022em;
   }
   .favorite {
     flex: none;
-    margin-left: auto;
+    align-self: flex-start;
+  }
+  .favorite :global(button) {
+    border: 1px solid #ffffff40;
+    background: #0a152b40;
   }
   .favorite.on :global(button) {
-    color: var(--warn);
+    color: #ffd36c;
   }
   .status {
-    margin: 6px 0;
+    margin-top: 6px;
+    gap: 3px 9px;
   }
-  .commands {
-    margin-top: 5px;
-    gap: 0 6px;
+  .status :global(button) {
+    text-decoration: underline;
+    text-underline-offset: 3px;
   }
-  .commands :global(button) {
+  .commands,
+  .jumps {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 3px;
+    padding: 9px 10px;
+    border-bottom: 1px solid var(--line);
+  }
+  .commands :global(button:not(.icon)) {
+    flex: auto;
+    min-height: 30px;
     gap: 5px;
+    font-size: 12px;
+    padding: 5px 6px;
+  }
+  .media:focus-visible {
+    outline-offset: -3px;
+  }
+  .jumps {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--bar);
+    padding: 3px 6px;
+  }
+  .jumps button {
+    display: flex;
+    flex: auto;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    color: var(--muted);
+    min-height: 29px;
+    font-size: 12px;
+  }
+  .jumps button :global(svg) {
+    color: var(--accent);
   }
   .tags {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
     gap: 5px;
+    padding-bottom: 12px;
   }
   .chip {
     display: inline-flex;
@@ -367,67 +519,101 @@
   .new {
     color: var(--muted);
     background: transparent;
-    border: 1px dashed color-mix(in srgb, var(--muted) 60%, transparent);
-  }
-  .end {
-    display: flex;
-    margin-left: auto;
+    border: 1px dashed var(--field);
   }
   .details,
   .media {
-    padding: 12px 0;
-    border-top: 1px solid var(--line);
+    padding: 12px var(--edge);
   }
   .details {
     padding-bottom: 0;
+  }
+  .media {
+    border-top: 1px solid var(--line);
+    background: var(--bar);
   }
   aside :global(.kicker) {
     margin-bottom: 8px;
   }
   aside :global(.kicker h4) {
+    color: var(--text);
     margin: 0;
-    font: inherit;
+    font-size: 14px;
+    font-weight: 660;
+    text-transform: none;
+    letter-spacing: -0.01em;
   }
   aside :global(.kicker span) {
-    font-weight: 530;
+    color: var(--accent);
+    background: var(--tint);
+    font-weight: 620;
+    padding: 2px 7px;
+    border-radius: 4px;
     letter-spacing: 0.01em;
   }
+
   .bottom,
   .dialog {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    align-items: start;
-    column-gap: 20px;
     border-left: 0;
+    scroll-padding-block: 8px;
   }
   .bottom {
-    flex: 0 1 auto;
     max-height: 50%;
+    flex: 0 1 auto;
     border-top: 1px solid var(--line);
   }
   .dialog {
-    --poster: 146px;
-    flex: none;
-    padding: 0;
+    --poster: 150px;
     overflow: visible;
     background: none;
   }
+  :is(.bottom, .dialog) .identity {
+    grid-column: 1 / -1;
+  }
   :is(.bottom, .dialog) .media {
-    border: 0;
-    padding: 0 0 0 20px;
+    border-top: 0;
     border-left: 1px solid var(--line);
+  }
+  @media (min-width: 676px) {
+    aside.dialog {
+      margin: -16px calc(-1 * var(--gutter));
+    }
+    .dialog .commands {
+      justify-content: flex-end;
+      gap: 6px;
+      padding: 8px var(--edge);
+    }
+    .dialog .commands :global(button:not(.icon)) {
+      flex: none;
+      padding-inline: 11px;
+      font-size: 13px;
+    }
+    .dialog .commands :global(.primary) {
+      margin-right: auto;
+    }
+    .dialog .details {
+      padding-bottom: 16px;
+    }
   }
   @media (min-width: 1090px) {
     .bottom {
-      grid-template-columns: 1fr 1fr 1fr;
+      grid-template-columns: 1.08fr 1fr 1fr;
     }
-    .bottom .profile {
-      display: contents;
+    .bottom .identity {
+      grid-column: auto;
+      border-right: 1px solid var(--line);
     }
-    .bottom .details {
-      border: 0;
-      padding: 0 0 0 20px;
-      border-left: 1px solid var(--line);
+  }
+  @media (max-width: 1040px) {
+    .side {
+      flex-basis: 292px;
+    }
+  }
+  @media (max-width: 1140px) {
+    :is(.bottom, .side) .commands :global(.plain svg) {
+      display: none;
     }
   }
   @media (max-width: 675px) {
@@ -444,15 +630,16 @@
       --poster: 108px;
       grid-template-columns: 1fr;
     }
-    .dialog .profile {
-      display: contents;
+    .dialog .head {
+      border-radius: var(--radius);
     }
-    /* A media mark in the grid should open its preview near the top. */
     .dialog .media {
       grid-row: 2;
     }
+    .jumps {
+      position: static;
+    }
     :is(.bottom, .dialog) .media {
-      padding: 12px 0;
       border-left: 0;
       border-top: 1px solid var(--line);
     }

@@ -198,170 +198,174 @@
   }
 </script>
 
-<div class="page list">
-  <div class="heading">
-    <div>
-      <h2>{t.title}</h2>
-      <p>{t.intro}</p>
+<div class={['page', { splitView: visible.length > 0 }]}>
+  <div class="context">
+    <div class="heading">
+      <div>
+        <h2>{t.title}</h2>
+        <p>{t.intro}</p>
+      </div>
+      <CheckFiles ondone={() => load(place, showIgnored)} />
     </div>
-    <CheckFiles ondone={() => load(place, showIgnored)} />
-  </div>
 
-  {#if data}
-    <div class="between">
-      {#if one}
-        <Button kind="link" icon="prev" onclick={() => app.back()}>{t.backToGame}</Button>
-        <Button kind="link" onclick={() => app.go({ name: 'attention' })}>{t.showAll}</Button>
-      {:else}
-        <Tick
-          label={t.showIgnored(data.ignored)}
-          checked={showIgnored}
-          ontick={(ticked) => (showIgnored = ticked)}
+    {#if data}
+      <div class="between">
+        {#if one}
+          <Button kind="link" icon="prev" onclick={() => app.back()}>{t.backToGame}</Button>
+          <Button kind="link" onclick={() => app.go({ name: 'attention' })}>{t.showAll}</Button>
+        {:else}
+          <Tick
+            label={t.showIgnored(data.ignored)}
+            checked={showIgnored}
+            ontick={(ticked) => (showIgnored = ticked)}
+          />
+        {/if}
+        {#if data.canUndo}
+          <Button kind="link" icon="undo" onclick={() => run(() => api.undoAnswers())}>
+            {t.undo}
+          </Button>
+        {/if}
+      </div>
+
+      {#if data.lastCheck}
+        <Notice
+          icon={unchecked ? 'warn' : 'clock'}
+          tone={unchecked ? 'warn' : 'plain'}
+          role="status"
+          title={text.check.last(dateTime(data.lastCheck.finishedAt))}
+          text={text.check.result(data.lastCheck)}
         />
       {/if}
-      {#if data.canUndo}
-        <Button kind="link" icon="undo" onclick={() => run(() => api.undoAnswers())}>
-          {t.undo}
-        </Button>
-      {/if}
-    </div>
 
-    {#if data.lastCheck}
-      <Notice
-        icon={unchecked ? 'warn' : 'clock'}
-        tone={unchecked ? 'warn' : 'plain'}
-        role="status"
-        title={text.check.last(dateTime(data.lastCheck.finishedAt))}
-        text={text.check.result(data.lastCheck)}
-      />
+      {#if clean && !data.ignored && !unchecked}
+        <div class="blank">
+          <Icon name="verified" size={27} />
+          <b role="status">{t.inOrder}</b>
+          <p>{t.inOrderText}</p>
+        </div>
+      {:else}
+        {#if clean && data.ignored}
+          <Notice icon="dash" title={t.onlyIgnored(data.ignored)} />
+        {/if}
+        {#if data.certain && !one}
+          <Notice icon="check" title={t.settleTitle(data.certain)} text={t.settleText}>
+            {#snippet action()}
+              <Button kind="primary" onclick={() => run(() => api.settleQuestions())}>
+                {t.settle(data!.certain)}
+              </Button>
+            {/snippet}
+          </Notice>
+        {/if}
+      {/if}
     {/if}
-
-    {#if clean && !data.ignored && !unchecked}
-      <div class="blank">
-        <Icon name="verified" size={27} />
-        <b role="status">{t.inOrder}</b>
-        <p>{t.inOrderText}</p>
-      </div>
-    {:else}
-      {#if clean && data.ignored}
-        <Notice icon="dash" title={t.onlyIgnored(data.ignored)} />
-      {/if}
-      {#if data.certain && !one}
-        <Notice icon="check" title={t.settleTitle(data.certain)} text={t.settleText}>
-          {#snippet action()}
-            <Button kind="primary" onclick={() => run(() => api.settleQuestions())}>
-              {t.settle(data!.certain)}
-            </Button>
-          {/snippet}
-        </Notice>
-      {/if}
-      {#if visible.length}
-        {#if !one}
-          <div class="filters">
-            <SearchField label={t.search} value={search} onsearch={(typed) => (search = typed)} />
+  </div>
+  {#if visible.length}
+    <div class="list">
+      {#if !one}
+        <div class="filters">
+          <SearchField label={t.search} value={search} onsearch={(typed) => (search = typed)} />
+          <Select
+            label={t.type}
+            value={type}
+            options={[
+              { value: null, label: t.everyType(itemsOf(visible)) },
+              ...types.map((value) => ({
+                value,
+                label: `${typeName(value)} · ${ofType(value)}`,
+              })),
+            ]}
+            onchoose={(value) => (type = value)}
+          />
+          <Select
+            label={t.system}
+            value={system}
+            options={[
+              { value: null, label: t.everySystem },
+              ...systems.map((value) => ({ value, label: value || t.noSystem })),
+            ]}
+            onchoose={(value) => (system = value)}
+          />
+          {#if kinds.length}
             <Select
-              label={t.type}
-              value={type}
+              label={t.shows}
+              value={shows}
               options={[
-                { value: null, label: t.everyType(itemsOf(visible)) },
-                ...types.map((value) => ({
+                { value: null, label: t.showsAny },
+                ...kinds.map((value) => ({ value, label: text.media[value] })),
+              ]}
+              onchoose={(value) => (shows = value)}
+            />
+          {/if}
+          {#if details.length}
+            <Select
+              label={t.detail}
+              value={detail}
+              options={[
+                { value: null, label: t.everyDetail },
+                ...details.map((value) => ({
                   value,
-                  label: `${typeName(value)} · ${ofType(value)}`,
+                  label: `${text.fields[value]} · ${ofDetail(value)}`,
                 })),
               ]}
-              onchoose={(value) => (type = value)}
+              onchoose={(value) => (detail = value)}
             />
-            <Select
-              label={t.system}
-              value={system}
-              options={[
-                { value: null, label: t.everySystem },
-                ...systems.map((value) => ({ value, label: value || t.noSystem })),
-              ]}
-              onchoose={(value) => (system = value)}
-            />
-            {#if kinds.length}
-              <Select
-                label={t.shows}
-                value={shows}
-                options={[
-                  { value: null, label: t.showsAny },
-                  ...kinds.map((value) => ({ value, label: text.media[value] })),
-                ]}
-                onchoose={(value) => (shows = value)}
-              />
+          {/if}
+        </div>
+        <div class="bulk" role="group" aria-label={t.bulk}>
+          {#if chosen.length}
+            <b role="status">{t.picked(itemsOf(chosen))}</b>
+            {#if answerable.length}
+              <Button icon="check" onclick={() => answer(answerable, 'accept')}>
+                {label('accept', answerable)}
+              </Button>
             {/if}
-            {#if details.length}
-              <Select
-                label={t.detail}
-                value={detail}
-                options={[
-                  { value: null, label: t.everyDetail },
-                  ...details.map((value) => ({
-                    value,
-                    label: `${text.fields[value]} · ${ofDetail(value)}`,
-                  })),
-                ]}
-                onchoose={(value) => (detail = value)}
-              />
+            {#if changed.length}
+              <Button icon="check" onclick={() => answer(changed, 'accept')}>
+                {t.useCurrentSome(changed.length)}
+              </Button>
             {/if}
-          </div>
-          <div class="bulk" role="group" aria-label={t.bulk}>
-            {#if chosen.length}
-              <b role="status">{t.picked(itemsOf(chosen))}</b>
-              {#if answerable.length}
-                <Button icon="check" onclick={() => answer(answerable, 'accept')}>
-                  {label('accept', answerable)}
-                </Button>
-              {/if}
-              {#if changed.length}
-                <Button icon="check" onclick={() => answer(changed, 'accept')}>
-                  {t.useCurrentSome(changed.length)}
-                </Button>
-              {/if}
-              {#if unmatched.length}
-                <Button onclick={() => (reviewing = unmatched)}>{t.linkTo}</Button>
-                <Button icon="remove" onclick={() => (deleting = unmatched)}>
-                  {t.deleteSome(itemsOf(unmatched))}
-                </Button>
-              {/if}
-              {#if answerable.length}
-                <Button onclick={() => answer(answerable, 'reject')}>
-                  {label('reject', answerable)}
-                </Button>
-              {/if}
-              {#if open.length}
-                <Button onclick={() => answer(open, 'ignore')}>
-                  {t.ignoreSome(itemsOf(open))}
-                </Button>
-              {/if}
-              {#if ignored.length}
-                <Button onclick={() => answer(ignored, 'restore')}>
-                  {t.restoreSome(itemsOf(ignored))}
-                </Button>
-              {/if}
-              <Button kind="link" onclick={() => (picked = new Set())}>{t.clear}</Button>
-            {:else}
-              <small role="status">{t.rows(rows.length, itemsOf(rows))}</small>
+            {#if unmatched.length}
+              <Button onclick={() => (reviewing = unmatched)}>{t.linkTo}</Button>
+              <Button icon="remove" onclick={() => (deleting = unmatched)}>
+                {t.deleteSome(itemsOf(unmatched))}
+              </Button>
             {/if}
-          </div>
-        {/if}
-        {#if rows.length}
-          <Table
-            {rows}
-            {picked}
-            {sort}
-            {descending}
-            onpick={(keys) => (picked = keys)}
-            onsort={sortBy}
-            onopen={look}
-            onignore={ignore}
-          />
-        {:else}
-          <p>{t.nothingFits}</p>
-        {/if}
+            {#if answerable.length}
+              <Button onclick={() => answer(answerable, 'reject')}>
+                {label('reject', answerable)}
+              </Button>
+            {/if}
+            {#if open.length}
+              <Button onclick={() => answer(open, 'ignore')}>
+                {t.ignoreSome(itemsOf(open))}
+              </Button>
+            {/if}
+            {#if ignored.length}
+              <Button onclick={() => answer(ignored, 'restore')}>
+                {t.restoreSome(itemsOf(ignored))}
+              </Button>
+            {/if}
+            <Button kind="link" onclick={() => (picked = new Set())}>{t.clear}</Button>
+          {:else}
+            <small role="status">{t.rows(rows.length, itemsOf(rows))}</small>
+          {/if}
+        </div>
       {/if}
-    {/if}
+      {#if rows.length}
+        <Table
+          {rows}
+          {picked}
+          {sort}
+          {descending}
+          onpick={(keys) => (picked = keys)}
+          onsort={sortBy}
+          onopen={look}
+          onignore={ignore}
+        />
+      {:else}
+        <p>{t.nothingFits}</p>
+      {/if}
+    </div>
   {/if}
 </div>
 
@@ -400,6 +404,29 @@
 {/if}
 
 <style>
+  @media (min-width: 890px) and (min-height: 460px) {
+    .splitView {
+      display: grid;
+      grid-template-columns: clamp(254px, 23cqw, 310px) minmax(0, 1fr);
+      grid-template-rows: minmax(0, 1fr);
+      padding: 0;
+    }
+    .context,
+    .list {
+      overflow: auto;
+      padding: var(--pad);
+    }
+    .splitView .context {
+      background: var(--bar);
+      border-right: 1px solid var(--line);
+    }
+    .context .heading {
+      align-items: flex-start;
+    }
+    .list .filters {
+      margin-top: 0;
+    }
+  }
   /* The list takes the height that is left, and scrolls by itself. */
   .list {
     display: flex;

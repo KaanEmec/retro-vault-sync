@@ -203,7 +203,6 @@ export const text = {
     allGames: 'All games',
     favorites: 'Favourites',
     attention: 'Needs attention',
-    review: (problems: number) => `Needs attention · ${number(problems)}`,
     systemFiles: 'System files',
     systems: 'Systems',
     allSystems: 'All systems',
@@ -359,6 +358,9 @@ export const text = {
         ].filter(Boolean),
       ) || 'Every game',
 
+    first: 'Create your first game list',
+    handStart: 'Choose games by hand',
+    ruleStart: 'Create a rule',
     newTitle: 'New game list',
     name: 'Name',
     how: 'Games',

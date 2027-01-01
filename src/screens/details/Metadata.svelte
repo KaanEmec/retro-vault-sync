@@ -100,8 +100,7 @@
   <dl>
     {#each core as detail (detail.field)}
       <div>
-        <dt class={{ present: detail.value }}>
-          <Icon name={detail.value ? 'check' : 'dash'} size={14} />
+        <dt>
           {text.fields[detail.field]}
           {#if detail.edited}
             <span title={text.vault.edited}><Icon name="edit" size={11} /></span>
@@ -157,42 +156,43 @@
   }
   dl > div {
     display: grid;
-    grid-template-columns: minmax(0, 38%) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 32%) minmax(0, 1fr);
     align-items: start;
     gap: 5px 8px;
-    padding-block: 3px;
+    padding-block: 6px;
     font-size: 12px;
     color: var(--muted);
+  }
+  dl > div + div {
+    border-top: 1px solid color-mix(in srgb, var(--line) 68%, transparent);
   }
   dt {
     display: flex;
     align-items: center;
     gap: 5px;
   }
-  dt > :global(svg) {
-    opacity: 0.8;
-  }
-  .present > :global(svg:first-child) {
-    color: var(--good);
-    opacity: 1;
-  }
   dd {
-    margin: 0 0 0 auto;
+    margin: 0;
     color: var(--text);
-    text-align: right;
+  }
+  section > dl dd:not(.choose) {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: start;
   }
   b {
-    font-weight: 510;
+    font-size: 13px;
+    font-weight: 560;
   }
   dd small {
     font-size: 11px;
   }
   dd .count {
     margin-inline-start: 5px;
-    vertical-align: middle;
   }
   .origin {
     display: block;
+    grid-column: 1 / -1;
     color: var(--muted);
   }
   .more {
@@ -217,7 +217,8 @@
     color: var(--accent);
   }
   .count[aria-expanded='true'] {
-    background: var(--tint);
+    background: var(--accent);
+    color: var(--on-accent);
   }
   dd.choose {
     grid-column: 1 / -1;

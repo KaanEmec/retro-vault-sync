@@ -15,6 +15,17 @@ const row = (title: string) => button(new RegExp(`^${title}`))
 const dialog = () => screen.getByRole('dialog')
 const noDialog = () => waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
 
+test('the settings shortcuts move keyboard focus to their section', async () => {
+  const { user } = await openSettings()
+  for (const name of ['Game databases', 'Online sources', 'Maintenance', 'Appearance', 'Vault']) {
+    const heading = screen.getByRole('heading', { name })
+    heading.scrollIntoView = vi.fn()
+    await user.click(button(name))
+    expect(heading).toHaveFocus()
+    expect(heading.scrollIntoView).toHaveBeenCalled()
+  }
+})
+
 test('the vault shows its place, size, free space, latest backup and what it protects', async () => {
   const { api, user } = await openSettings()
   const storage = await api.vaultStorage()
