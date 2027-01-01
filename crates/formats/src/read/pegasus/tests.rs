@@ -501,6 +501,8 @@ fn no_server_that_only_the_settings_name_is_contacted() {
     let library = read(&dir.path().join("Pegasus"));
     assert_eq!(keys(&library), ["snes/Tide.sfc"]);
     let left = notes(&library, "folder-missing");
-    assert!(left.len() == 1 && left[0].contains("on a server"), "{left:?}");
+    // Only Windows takes the name for a server. Elsewhere it is a folder that isn't there.
+    let why = if cfg!(windows) { "on a server" } else { "isn't on this computer" };
+    assert!(left.len() == 1 && left[0].contains(why), "{left:?}");
     assert!(start.elapsed().as_secs() < 5, "{:?}", start.elapsed());
 }
