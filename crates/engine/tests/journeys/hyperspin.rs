@@ -1,6 +1,7 @@
 //! HyperSpin 1 with its numbered artwork folders, and the folders prepared for HyperSpin 2.
 
 use crate::support::*;
+use engine::catalog::edits::Edit;
 use engine::export::report::LossKind;
 use engine::import::enrich::{Kind, Overwrite, Rule, differences};
 use engine::import::match_certainty::candidates;
@@ -465,6 +466,9 @@ fn the_games_folder_of_a_rocketlauncher_anywhere_counts() {
     let main = |path: &str| format!("[Main]\r\nHyperlaunch_Path={path}\r\n");
     for (place, setting, games, is_ours) in [
         ("HyperSpin/RocketLauncher", None, "D:\\Games\\MD", false),
+        // Their folder on another drive can end like ours.
+        ("HyperSpin/RocketLauncher", None, "D:\\Roms\\Sega Genesis", false),
+        ("HyperSpin/RocketLauncher", None, "D:\\HyperSpin\\Roms\\Sega Genesis\\", true),
         ("HyperSpin/RocketLauncher", None, "..\\Roms\\Sega Genesis", true),
         ("RocketLauncher", None, "D:\\Games\\MD|E:\\More", false),
         ("RocketLauncher", None, "..\\Roms\\Sega Genesis", false),
@@ -512,5 +516,61 @@ fn the_tracks_of_our_disc_are_no_other_game() {
     for _ in 0..2 {
         let report = export(&vault, &request(&vault, "hyperspin", there.path()));
         assert!(report.notes.is_empty(), "{:?}", report.notes);
+    }
+}
+
+#[test]
+fn an_entry_for_a_game_in_a_folder_of_its_own_stays() {
+    let (_dir, vault) = favourite_orbit();
+    for file in ["Orbit/Orbit.zip", "Orbit/Orbit.md"] {
+        let there = tempdir().unwrap();
+        let path = format!("Roms/Sega Genesis/{file}");
+        let kept = with_their_orbit(there.path(), &[(&path, b"another")]);
+        for _ in 0..2 {
+            let report = export(&vault, &request(&vault, "hyperspin", there.path()));
+            assert!(report.notes.iter().any(|(_, text)| text.contains(file)), "{:?}", report.notes);
+            for (path, bytes) in &kept {
+                assert_eq!(fs::read(there.path().join(path)).unwrap(), *bytes, "{file}: {path}");
+            }
+        }
+    }
+}
+
+/// A library goes back to a copy of itself, such as on another drive.
+#[test]
+fn a_disc_game_in_a_folder_of_its_own_is_the_same_game_there_and_back() {
+    let cue = |name: &str| format!("FILE \"{name}.bin\" BINARY\n  TRACK 01 MODE2/2352\n");
+    let disc = |name: &str, content: u8| {
+        [(format!("{name}.cue"), cue(name).into()), (format!("{name}.bin"), vec![content; 4704])]
+    };
+    let playlist = b"Orbit (Disc 1).cue\nOrbit (Disc 2).cue\n".to_vec();
+    let mut two_discs = vec![("Orbit.m3u".to_string(), playlist)];
+    two_discs.extend(disc("Orbit (Disc 1)", 6));
+    two_discs.extend(disc("Orbit (Disc 2)", 7));
+    let list = "Databases/Sony PlayStation/Sony PlayStation.xml";
+    let entry = b"<menu><game name=\"Orbit\"><description>Orbit</description></game></menu>";
+    for files in [disc("Orbit", 5).to_vec(), two_discs] {
+        let (source, copy) = (tempdir().unwrap(), tempdir().unwrap());
+        for root in [source.path(), copy.path()] {
+            let menu = ("Databases/Main Menu/Main Menu.xml", &b"<menu></menu>"[..]);
+            tree(
+                root,
+                &[("HyperSpin.exe", b""), menu, ("Media/Main Menu/x.txt", b""), (list, entry)],
+            );
+            for (name, bytes) in &files {
+                tree(root, &[(&format!("Roms/Sony PlayStation/Orbit/{name}"), bytes)]);
+            }
+        }
+        let (_dir, vault) = new_vault();
+        import(&vault, &read(source.path(), None));
+        let [game] = &games(&vault)[..] else { panic!("one game") };
+        for title in ["Orbit Two", "Orbit Three"] {
+            let title = Edit::Set(title.into());
+            vault.catalog.edit(&[game.id], Field::Title, &title).unwrap();
+            let report = export(&vault, &request(&vault, "hyperspin", copy.path()));
+            let list = fs::read_to_string(copy.path().join(list)).unwrap();
+            let Edit::Set(title) = &title else { unreachable!() };
+            assert!(list.contains(title.as_str()), "{list} {:?}", report.notes);
+        }
     }
 }

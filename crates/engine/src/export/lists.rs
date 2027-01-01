@@ -109,8 +109,13 @@ pub(super) fn render(
         files_of_plan.iter().map(|file| (file.path.as_str(), file)).collect::<HashMap<_, _>>()
     });
     let same = |ours: &str, theirs: &str| {
-        let ours = by_path.get(ours);
-        ours.is_some_and(|file| is_same(places, file, theirs))
+        // Or with our file of the same name beside it, such as the track of a cue sheet.
+        let beside = ours.rsplit_once('/').zip(theirs.rsplit_once('/'));
+        let beside = beside.map(|((dir, _), (_, name))| format!("{dir}/{name}"));
+        [Some(ours), beside.as_deref()]
+            .into_iter()
+            .flatten()
+            .any(|ours| by_path.get(ours).is_some_and(|file| is_same(places, file, theirs)))
     };
     let is_ours = |path: &str| by_path.get(path).is_some_and(|file| file.state != State::Excluded);
     let root = places.root();

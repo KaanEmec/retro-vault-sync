@@ -6,6 +6,7 @@ use crate::hyperspin::{self, Ini};
 use crate::model::{ExportGame, Field, Note};
 use crate::paths::file_stem;
 use crate::read::hyperspin::{RocketLauncher, below, rocket_launcher};
+use crate::rules::Writer;
 use crate::systems;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -52,7 +53,8 @@ impl Output<'_> {
     }
 
     /// Leaves out the games whose entry is about another game with the same name: one in the
-    /// folder that the launcher takes its games from, or another file beside ours.
+    /// folder that the launcher takes its games from, or another file beside ours. In HyperSpin a
+    /// game can also lie in a folder of its own name.
     fn without_theirs<'b>(
         &mut self,
         games: &[&'b ExportGame],
@@ -82,25 +84,37 @@ impl Output<'_> {
                 "" => root.clone(),
                 dir => format!("{root}/{dir}"),
             };
-            let files = there.entry(folder.clone()).or_insert_with_key(|folder| {
-                let mut files: HashMap<String, Vec<String>> = HashMap::new();
-                for file in (self.destination.files)(folder) {
-                    if types.contains(&*crate::paths::extension(&file)) {
-                        files.entry(file_stem(&file).to_lowercase()).or_default().push(file);
+            let our_path = format!("{folder}/{}", shown.name);
+            let own_folder = format!("{folder}/{}", shown.stem);
+            let mut other_in = |folder: String| {
+                let files = there.entry(folder).or_insert_with_key(|folder| {
+                    let mut files: HashMap<String, Vec<String>> = HashMap::new();
+                    for file in (self.destination.files)(folder) {
+                        if types.contains(&*crate::paths::extension(&file)) {
+                            let path = format!("{folder}/{file}");
+                            files.entry(file_stem(&file).to_lowercase()).or_default().push(path);
+                        }
                     }
-                }
-                files
-            });
-            let is_other = |file: &&String| {
-                let path = format!("{folder}/{file}");
-                !file.eq_ignore_ascii_case(shown.name)
-                    && !(self.destination.is_ours)(&path)
-                    && !(self.destination.same)(&format!("{root}/{}", game.entry), &path)
+                    files
+                });
+                let is_other = |path: &&String| {
+                    !path.eq_ignore_ascii_case(&our_path)
+                        && !(self.destination.is_ours)(path)
+                        && !(self.destination.same)(&format!("{root}/{}", game.entry), path)
+                };
+                files.get(&name).into_iter().flatten().find(is_other).cloned()
             };
-            let other = files.get(&name).into_iter().flatten().find(is_other);
+            let mut other = other_in(folder);
+            // With files of ours in it, it is the folder of this same game.
+            let holds_ours = (self.destination.files)(&own_folder)
+                .iter()
+                .any(|file| (self.destination.is_ours)(&format!("{own_folder}/{file}")));
+            if other.is_none() && !holds_ours && target.writer == Writer::Hyperspin {
+                other = other_in(own_folder);
+            }
             let why = match other {
                 _ if is_elsewhere => "from the other folder".to_string(),
-                Some(other) => format!("for {other}"),
+                Some(other) => format!("for {}", &other[root.len() + 1..]),
                 None => {
                     ours.push(game);
                     continue;
@@ -173,8 +187,8 @@ impl Output<'_> {
 }
 
 /// Whether a folder in a launcher's settings is `ours`, which is relative to the export `root`. A
-/// relative one starts from `base`. On the device the root can have any path, so only the end of
-/// an absolute one can be compared.
+/// relative one starts from `base`. On the device the root can have another path, so of an absolute
+/// one only the end is compared, with the name of the root when that is known.
 pub(super) fn leads_to(written: &str, base: &Path, root: &Path, ours: &str) -> bool {
     let written = written.trim().replace('\\', "/");
     if !written.starts_with('/') && !written.contains(':') {
@@ -182,7 +196,13 @@ pub(super) fn leads_to(written: &str, base: &Path, root: &Path, ours: &str) -> b
         return ours.is_some() && parts(base, &written) == ours;
     }
     let (written, ours) = (written.trim_end_matches('/').to_lowercase(), ours.to_lowercase());
-    written.strip_suffix(&ours).is_some_and(|above| above.ends_with('/'))
+    let Some(above) = written.strip_suffix(&ours) else { return false };
+    match root.file_name() {
+        Some(name) => above.ends_with(&format!("/{}/", name.to_string_lossy().to_lowercase())),
+        None if root.as_os_str().is_empty() => above.ends_with('/'),
+        // The top of a drive, which can have another letter there.
+        None => above.ends_with('/') && Path::new(above).parent().is_none(),
+    }
 }
 
 /// The names on the way to a folder in lower case. `None` when it leads out of what is known.
