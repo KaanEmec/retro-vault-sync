@@ -4,7 +4,7 @@ Curate once. Deploy anywhere.
 
 A desktop app for people who collect retro games. It copies your existing game libraries into one portable vault, keeps every game, picture and edit there, and writes ready-to-use libraries for the device or frontend you choose.
 
-**State:** under development. There is no release yet, and no target has been tried on a real device. Don't trust it with the only copy of anything.
+**State:** 1.5 is the first release, for Windows. No target has been tried on a real device yet, and the app hasn't been built for macOS or Linux at this version. Don't trust it with the only copy of anything.
 
 ## What it does
 
@@ -46,7 +46,7 @@ To work on the window alone, `npm run dev` shows it with invented games at http:
 
 ## Get help
 
-There is no public place for questions yet; it comes with the first release. Until then:
+Ask in the [issues on GitHub](https://github.com/KaanEmec/retro-vault-sync/issues). These places in the app help too:
 
 - An import and an export each keep a report. It says what was left out and why, and Activity shows it again later.
 - Needs attention lists missing files, unsure matches and pictures without a game.

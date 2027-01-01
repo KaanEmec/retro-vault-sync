@@ -1,6 +1,6 @@
 # Install
 
-Each release on GitHub has these files. Take the one for your system.
+Each release on GitHub has these files. Take the one for your system. Version 1.5.0 has only the Windows installer, the source and the checksums.
 
 | System | File | Needs |
 | --- | --- | --- |
@@ -13,7 +13,7 @@ Each release on GitHub has these files. Take the one for your system.
 
 ## Your system warns at the first start
 
-The app is not signed yet, because signing needs paid accounts with Apple and a certificate for Windows. Your system can't tell who made it, so it warns once. The files are built on GitHub from the tagged source; [check them against SHA256SUMS](#check-the-files) before you open them.
+The app is not signed yet, because signing needs paid accounts with Apple and a certificate for Windows. Your system can't tell who made it, so it warns once. The installer of 1.5.0 was built on the developer's computer from the tagged source. Later releases are built on GitHub. Either way, [check them against SHA256SUMS](#check-the-files) before you open them.
 
 ### macOS
 
