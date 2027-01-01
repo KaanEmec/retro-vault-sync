@@ -48,9 +48,26 @@
       <Icon name={known?.verified ? 'verified' : known ? 'check' : 'unknown'} />
       <div>
         {#if known}
-          <b>{known.verified ? text.details.knownGood : text.details.recognisedBy[known.by]}</b>
+          <b>
+            {known.verified
+              ? text.details.knownGood
+              : game.arcadeSet
+                ? text.details.knownByName
+                : text.details.recognisedBy[known.by]}
+          </b>
           {#if known.verified}<small>{text.details.recognisedBy[known.by]}</small>{/if}
           <small>{list}</small>
+          {#if game.arcadeSet === 'name'}
+            {#if known.lacks}
+              {const { missing, other, parent } = $derived(known.lacks)}
+              <small>{text.details.otherVersion}</small>
+              {#if missing.length}<small>{text.details.lacksFiles(...missing)}</small>{/if}
+              {#if other.length}<small>{text.details.otherContent(...other)}</small>{/if}
+              {#if parent}<small>{text.details.needsParent(parent)}</small>{/if}
+            {:else}
+              <small>{text.details.notCompared}</small>
+            {/if}
+          {/if}
           {#each known.differs as { field, value } (field)}
             <small>{text.details.inList(field, value)}</small>
             {#if field === 'title'}
@@ -73,7 +90,7 @@
           <b>{file.name}</b>
           <span class="line">
             {#if file.bytes}<small>{bytes(file.bytes)}</small>{/if}
-            <Status status={file.status} />
+            <Status status={file.status} set={game.arcadeSet} />
           </span>
           <small class="mono">{file.path}</small>
           <small>

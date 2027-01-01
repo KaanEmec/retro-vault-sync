@@ -35,6 +35,21 @@ test('a row is read with title, system and file status', async () => {
   )
 })
 
+test('an arcade game says whether its content, only its name or nothing is in a list', async () => {
+  await openApp({
+    arrange: (world) => {
+      const sets = ['content', 'name', 'none'] as const
+      world.games.slice(0, 3).forEach((game, i) => (game.arcadeSet = sets[i]))
+      world.games = world.games.slice(0, 3)
+      world.games.forEach((game) => Object.assign(game, { status: 'verified', missingDisc: null }))
+    },
+  })
+  await summary(/^3 games/)
+  const words = rows().map((row) => row.getAttribute('aria-label')!.split(', ')[2])
+  expect(words.sort()).toEqual(['In no list', 'Known by name', 'Verified'])
+  expect(screen.getByText('Known by name')).toBeVisible()
+})
+
 test('rows show marks and no pictures', async () => {
   await openApp()
   await summary(/^42 games/)

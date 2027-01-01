@@ -114,7 +114,7 @@
     [
       row.title,
       app.systemName(row.system),
-      row.missingDisc ? text.status.discMissing : text.status[row.status],
+      text.status.of(row.status, row.missingDisc, row.arcadeSet),
       row.favorite && text.vault.favorite,
     ]
       .filter(Boolean)
@@ -237,7 +237,7 @@
           <span role="gridcell" class="region ellipsis">{game.region ?? text.common.unknown}</span>
           <span role="gridcell" class="bytes">{game.bytes ? bytes(game.bytes) : '—'}</span>
           <span role="gridcell" class="mark">
-            <Status status={game.status} missingDisc={game.missingDisc} />
+            <Status status={game.status} missingDisc={game.missingDisc} set={game.arcadeSet} />
           </span>
           {#if wide}
             <span role="gridcell" class="marks">

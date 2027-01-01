@@ -1,15 +1,26 @@
 <script lang="ts">
-  import type { FileStatus } from '../lib/types'
+  import type { ArcadeSet, FileStatus } from '../lib/types'
   import { text } from '../lib/text'
   import Icon from './Icon.svelte'
 
-  /** The file status of a game or file, as icon, colour and word. */
-  let { status, missingDisc = null }: { status: FileStatus; missingDisc?: number | null } = $props()
+  /** The file status of a game or file, as icon, colour and word. An arcade game whose files are
+   *  fine is verified only when its content is the `set` of a list. */
+  let {
+    status,
+    missingDisc = null,
+    set = null,
+  }: { status: FileStatus; missingDisc?: number | null; set?: ArcadeSet | null } = $props()
+
+  const words = $derived(text.status.of(status, missingDisc, set))
+  const unproven = $derived(status === 'verified' && (set === 'name' || set === 'none'))
 </script>
 
-<span class={status}>
-  <Icon name={status} size={14} />
-  {missingDisc ? text.status.discMissing : text.status[status]}
+<span
+  class={unproven ? 'unproven' : status}
+  title={status === 'verified' && set ? text.status.setText[set] : undefined}
+>
+  <Icon name={unproven ? 'check' : status} size={14} />
+  {words}
 </span>
 
 <style>
@@ -29,6 +40,9 @@
   }
   .changed {
     color: var(--warn);
+  }
+  .unproven {
+    color: var(--muted);
   }
   .unknown {
     color: var(--info);

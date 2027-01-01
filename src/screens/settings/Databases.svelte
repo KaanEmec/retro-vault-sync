@@ -13,6 +13,7 @@
   import type {
     Database,
     DatabaseChange,
+    DatabaseKnown,
     DatabaseSource,
     FilledDetails,
     GameDatabase,
@@ -44,7 +45,15 @@
   let reviewing = $state(false)
   /** The database that just changed, for the question about its matches. */
   let changedName = $state<string | null>(null)
-  let note = $state.raw<{ title: string; text?: string; undo?: boolean } | null>(null)
+  let note = $state.raw<{
+    title: string
+    text?: string
+    undo?: () => void
+    /** It is about Fill in details, whose Undo it has then. */
+    fills?: boolean
+  } | null>(null)
+  /** What each database knows that was added or updated while this screen is open. */
+  let known = $state.raw<(DatabaseKnown & { id: string; name: string })[]>([])
   /** Read aloud after a move. */
   let said = $state('')
   let filling = $state(false)
@@ -61,6 +70,7 @@
   /** No site could be reached. */
   const offline = $derived(asked.length > 0 && asked.every(away))
   const newer = $derived((list ?? []).filter((one) => one.newer && !away(one)))
+  const readAgain = $derived((list ?? []).filter((one) => one.readAgain))
 
   async function attempt(work: () => Promise<void>) {
     try {
@@ -129,9 +139,12 @@
     })
   }
 
-  /** After a database was added or updated: the games it would match differently, or a note. */
-  async function done(name: string, updated: boolean) {
+  /** After a database was added or updated: what it knows, and the games it would match
+   *  differently, or a note. */
+  async function done(id: string, name: string, updated: boolean) {
     await load()
+    const knows = { id, name, ...(await api.databaseKnown(id)) }
+    known = [...known.filter((one) => one.id !== id), knows]
     if (changes.length) {
       changedName = name
       reviewing = true
@@ -143,7 +156,9 @@
   async function update(database: Database) {
     note = null
     if (database.kind === 'project') {
-      if (await downloadGameDatabase()) await attempt(() => done(database.name, true))
+      if (await downloadGameDatabase()) {
+        await attempt(() => done(database.id, database.name, true))
+      }
     } else if (database.source) {
       const sources = await api.databaseSources().catch(() => [])
       replacing = database
@@ -165,13 +180,14 @@
       if (!path) return
       await api.useGameDatabaseFile(path)
       download.stopped = false
-      await done(words.projectRow, false)
+      await done('project', words.projectRow, false)
     })
 
   const remove = (database: Database) =>
     attempt(async () => {
       removing = null
       await api.removeDatabase(database.id)
+      known = known.filter((one) => one.id !== database.id)
       note = { title: words.removed(database.name), text: words.removedText }
       await load()
     })
@@ -181,7 +197,7 @@
       reviewing = false
       if (keep.length) await api.answerQuestions(keep, 'reject')
       await api.answerQuestions(change, 'accept')
-      note = { title: words.changed(change.length), text: words.changedText, undo: true }
+      note = { title: words.changed(change.length), text: words.changedText, undo }
       await load()
     })
 
@@ -204,14 +220,34 @@
       await load()
     })
 
+  /** Fills the empty details right after a database was added, with its Undo in the same place. */
+  async function fillNow() {
+    note = null
+    await fill()
+    if (!fillStatus) return
+    note = {
+      title: fillStatus,
+      fills: true,
+      undo: filled
+        ? async () => {
+            await unfill()
+            note = fillStatus ? { title: fillStatus, fills: true } : null
+          }
+        : undefined,
+    }
+  }
+
   async function fill() {
     filling = true
+    if (note?.fills) note = null
     fillStatus = words.filling
     try {
       const run = await api.fillDetails()
       fillStatus = words.filled(run.details, run.games)
       // A run that filled nothing leaves the Undo of the one before.
       if (run.change !== null) filled = run
+      // Their counts of empty details are out of date.
+      known = []
     } catch (error) {
       fillStatus = ''
       app.fail(error)
@@ -254,12 +290,26 @@
   {#if note}
     <Notice icon="verified" tone="good" role="status" title={note.title} text={note.text}>
       {#snippet action()}
-        {#if note?.undo}<Button kind="link" icon="undo" onclick={undo}>
+        {#if note?.undo}<Button kind="link" icon="undo" onclick={note.undo}>
             {text.common.undo}
           </Button>{/if}
       {/snippet}
     </Notice>
   {/if}
+  {#each known as one (one.id)}
+    <Notice
+      icon="check"
+      role="status"
+      title={words.knows(one.name, one.games)}
+      text={words.knowsText(one.games - one.byName, one.byName, one.details, one.unfilled)}
+    >
+      {#snippet action()}
+        {#if one.details}
+          <Button icon="edit" disabled={filling} onclick={fillNow}>{words.fillNow}</Button>
+        {/if}
+      {/snippet}
+    </Notice>
+  {/each}
   {#if list && !list.length}
     <p>{words.noneText}</p>
     <Info name={words.status} value={words.none} />
@@ -293,7 +343,9 @@
             kind="primary"
             icon="import"
             onclick={async () => {
-              if (await downloadGameDatabase()) await attempt(() => done(words.projectRow, false))
+              if (await downloadGameDatabase()) {
+                await attempt(() => done('project', words.projectRow, false))
+              }
             }}
           >
             {download.stopped ? words.resume : words.download}
@@ -340,6 +392,13 @@
         role="status"
         title={words.updates(newer.length)}
         text={words.updatesText}
+      />
+    {/if}
+    {#if readAgain.length}
+      <Notice
+        icon="import"
+        title={words.readAgainTitle(...readAgain.map((one) => one.name))}
+        text={words.readAgainText}
       />
     {/if}
     {#if changes.length && !reviewing}
@@ -395,6 +454,9 @@
           <small>
             {words.content(database.consoles, database.games)} · {bytes(database.bytes)} · {database.version}
           </small>
+          {#if database.games || database.fields.length}
+            <small>{words.gives(database.games > 0, ...database.fields)}</small>
+          {/if}
           <small>{words.licenceOf(database.licence)}</small>
           <small>{from(database)}</small>
           <div class="line">
@@ -406,6 +468,15 @@
                 onclick={() => update(database)}
               >
                 {words.update(database.size)}
+              </Button>
+            {:else if database.readAgain && database.kind === 'download'}
+              <Button
+                icon="refresh"
+                label={words.readAgainLabel(database.name, database.size)}
+                disabled={download.running}
+                onclick={() => update(database)}
+              >
+                {words.readAgain(database.size)}
               </Button>
             {/if}
             {#if database.kind === 'file'}
@@ -438,20 +509,21 @@
   <p class="apart">{words.fillText}</p>
   <div class="line">
     <Button icon="edit" disabled={filling} onclick={fill}>{words.fill}</Button>
-    {#if filled}
+    {#if filled && !note?.fills}
       <Button kind="link" icon="undo" onclick={unfill}>{text.common.undo}</Button>
     {/if}
   </div>
-  <p class="fill" role="status">{fillStatus}</p>
+  <p class="fill" role="status">{note?.fills ? '' : fillStatus}</p>
 </section>
 
 {#if app.databaseFile}
   <AddDatabaseFile
     path={app.databaseFile}
     replaces={replacing}
-    onadded={() => {
+    onadded={(id) => {
       const name = replacing?.name ?? app.databaseFile?.split(/[\\/]/).pop() ?? ''
-      void attempt(() => done(name, !!replacing))
+      const updated = !!replacing
+      void attempt(() => done(id, name, updated))
     }}
     onclose={() => {
       app.databaseFile = null
@@ -462,9 +534,10 @@
   <AddDatabaseFile
     source={downloading}
     replaces={replacing}
-    onadded={() => {
+    onadded={(id) => {
       const name = downloading?.name ?? ''
-      void attempt(() => done(name, !!replacing))
+      const updated = !!replacing
+      void attempt(() => done(id, name, updated))
     }}
     onclose={() => {
       downloading = null
