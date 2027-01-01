@@ -2,6 +2,7 @@
 
 mod arcade_import;
 mod arcade_sets;
+mod arcade_versions;
 mod import_again;
 mod import_choice;
 mod import_copy;
@@ -60,6 +61,16 @@ fn planned(source: &Source, choices: &Choices, vault: Option<&Vault>) -> ImportP
 
 fn import(vault: &Vault, source: &Source) -> Report {
     start(vault, source, &Choices::default(), &()).unwrap()
+}
+
+/// Choices that also bring artwork whose game isn't there.
+fn keeping() -> Choices {
+    Choices { keep_unmatched: true, ..Choices::default() }
+}
+
+/// Imports with them.
+fn import_keeping(vault: &Vault, source: &Source) -> Report {
+    start(vault, source, &keeping(), &()).unwrap()
 }
 
 fn start(

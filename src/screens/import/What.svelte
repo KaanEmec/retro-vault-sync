@@ -188,6 +188,23 @@
         />
       </label>
     {/if}
+    {#if plan.unmatched.files}
+      <label class="answer">
+        <Icon name="image" />
+        <span class="grow">
+          <b>{text.import.unmatched}</b>
+          <small>{text.import.unmatchedText(plan.unmatched.files)}</small>
+        </span>
+        <span class="end">{bytes(plan.unmatched.bytes)}</span>
+        <input
+          type="checkbox"
+          role="switch"
+          aria-label={text.import.unmatched}
+          checked={choices.keepUnmatched}
+          onchange={(event) => wizard.update({ keepUnmatched: event.currentTarget.checked })}
+        />
+      </label>
+    {/if}
     {#if route === 'everything' && counts.familiar}
       <Line
         icon="changed"

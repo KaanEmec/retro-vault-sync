@@ -63,9 +63,12 @@ fn the_window_must_send_every_choice_and_nothing_else() {
     let plan = desk.scan("source");
     let sent = to_value(&plan.choices).unwrap();
     // Nothing is left out because it is empty.
-    for name in
-        ["picked", "leftOut", "matched", "notSame", "answers", "rest", "limit", "kinds", "artwork"]
-    {
+    #[rustfmt::skip]
+    let names = [
+        "picked", "leftOut", "matched", "notSame", "answers", "rest", "limit", "kinds", "artwork",
+        "keepUnmatched",
+    ];
+    for name in names {
         assert!(sent.get(name).is_some(), "{name} is missing in {sent}");
     }
     assert!(serde_json::from_value::<ImportChoices>(sent.clone()).is_ok());
@@ -122,6 +125,30 @@ fn numbered_artwork_waits_for_an_answer_and_the_next_scan_knows_it() {
     );
     run(&desk, &plan, choices.clone());
     assert_eq!(desk.scan("HyperSpin").choices.artwork, choices.artwork);
+}
+
+#[test]
+fn artwork_of_missing_games_waits_for_a_yes_and_the_next_scan_knows_it() {
+    let desk = Desk::with_games();
+    tree(
+        &desk.path("Shelf"),
+        &[("nes/Reef.nes", &rom::gba(41)), ("nes/media/covers/Comet.png", &png(80, 60, [5, 6, 7]))],
+    );
+    let plan = desk.scan("Shelf");
+    assert_eq!((plan.unmatched.files, plan.media.len(), plan.blockers.len()), (1, 0, 0));
+    let first = run(&desk, &plan, plan.choices.clone());
+    let about = report(&desk.app, first.id).unwrap();
+    assert_eq!((about.artwork_left_out, about.later), (1, 0));
+    let choices = ImportChoices { keep_unmatched: true, ..plan.choices.clone() };
+    let second = run(&desk, &plan, choices);
+    let about = report(&desk.app, second.id).unwrap();
+    assert_eq!((about.artwork_left_out, about.later), (0, 1));
+    assert!(desk.scan("Shelf").choices.keep_unmatched);
+
+    // Pictures alone can come too, for games that come later.
+    tree(&desk.path("Pictures"), &[("nes/covers/Tide.png", &png(80, 60, [7, 6, 5]))]);
+    let plan = desk.scan("Pictures");
+    assert_eq!((plan.unmatched.files, &plan.blockers[..]), (1, &["nothing_new".to_string()][..]));
 }
 
 #[test]

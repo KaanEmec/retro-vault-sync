@@ -8,7 +8,8 @@ use crate::state::App;
 use crate::system_files::{self, GameRef};
 use engine::catalog::files::{self, FileKind, Status, StoredFile};
 use engine::catalog::questions::{
-    BETTER_DETAIL, DESTINATION_CHANGE, Proposal, Question as Asked, QuestionState, UNMATCHED,
+    ARCADE_TITLE, BETTER_DETAIL, DESTINATION_CHANGE, Proposal, Question as Asked, QuestionState,
+    UNMATCHED,
 };
 use engine::catalog::releases::{NewMedia, Release};
 use engine::catalog::saves::SaveCopy;
@@ -301,7 +302,8 @@ fn question(
     let (kind, current, incoming, evidence) = match asked.proposal {
         Proposal::Field { field, value, source: from, .. } => {
             let is_similar = asked.group == FILE_NAME_MATCH;
-            let from_database = is_similar || asked.group == DATABASE_MATCH;
+            let is_match = is_similar || asked.group == DATABASE_MATCH;
+            let from_database = is_match || asked.group == ARCADE_TITLE;
             let current = game.map(|game| QuestionSide {
                 text: current_text(game, field, is_similar),
                 field: Some(field),
@@ -318,12 +320,13 @@ fn question(
             let evidence = match asked.group.as_str() {
                 FILE_NAME_MATCH => "The file name is similar.",
                 DATABASE_MATCH => "Another game database knows the file by this title.",
+                ARCADE_TITLE => "An arcade list has this title for the file name.",
                 NAME_MATCH => FOUND_BY_NAME,
                 DESTINATION_CHANGE => "Someone changed it at a remembered destination.",
                 _ => "The source says something else.",
             };
             // The window shows both as a suggested match.
-            let kind = if from_database { FILE_NAME_MATCH } else { "field" };
+            let kind = if is_match { FILE_NAME_MATCH } else { "field" };
             (kind, current, incoming, evidence)
         }
         Proposal::Better { field, shown, value, by } => {

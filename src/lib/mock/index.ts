@@ -370,7 +370,7 @@ function databaseApi(world: World) {
         world.undo = { ...undo, tags: world.tags, id: change }
       }
       world.changed()
-      return { games, details, change }
+      return { games, details, titles: 0, change }
     },
     /** The first games with a year are a year off. */
     async findBetterDetails(): Promise<T.BetterDetails> {

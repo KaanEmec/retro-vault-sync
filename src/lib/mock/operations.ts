@@ -14,7 +14,14 @@ type OperationsApi = Pick<
 >
 
 /** What only an import has can be left out. */
-type ImportOnly = 'gamesUpdated' | 'filledDetails' | 'replaced' | 'later' | 'undo'
+type ImportOnly =
+  | 'gamesUpdated'
+  | 'filledDetails'
+  | 'replaced'
+  | 'later'
+  | 'artworkLinked'
+  | 'artworkLeftOut'
+  | 'undo'
 export type NewReport = Omit<T.Report, 'operation' | 'failed' | 'updated' | ImportOnly> &
   Partial<Pick<T.Report, 'updated' | ImportOnly>>
 
@@ -57,6 +64,8 @@ export function earlierReport(): T.Report {
     filledDetails: 0,
     replaced: 0,
     later: 0,
+    artworkLinked: 0,
+    artworkLeftOut: 0,
     undo: null,
     updated: null,
     request: {
@@ -98,6 +107,8 @@ export function startOperation(
     filledDetails: 0,
     replaced: 0,
     later: 0,
+    artworkLinked: 0,
+    artworkLeftOut: 0,
     undo: null,
     updated: null,
   }

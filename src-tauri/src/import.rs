@@ -83,6 +83,8 @@ pub struct ImportChoices {
     pub leave_states: bool,
     /// What the pictures of a numbered artwork folder show, by the folder's id.
     pub artwork: BTreeMap<String, MediaType>,
+    /// Artwork whose game isn't there comes along too.
+    pub keep_unmatched: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -155,6 +157,7 @@ impl ImportChoices {
             limit: None,
             leave_states: remembered.leave_states,
             artwork: remembered.artwork,
+            keep_unmatched: remembered.keep_unmatched,
         }
     }
 
@@ -222,6 +225,7 @@ impl ImportChoices {
             same_files: BTreeSet::new(),
             leave_states: self.leave_states,
             artwork: self.artwork.clone(),
+            keep_unmatched: self.keep_unmatched,
         })
     }
 }
@@ -253,6 +257,7 @@ pub struct ImportPlan {
     pub restored_files: usize,
     pub media: Vec<engine_import::plan::MediaTotal>,
     pub artwork: Vec<engine_import::plan::PlannedArtwork>,
+    pub unmatched: engine_import::plan::Unmatched,
     pub system_files: Vec<String>,
     pub settings: Vec<String>,
     pub excluded: Vec<engine_import::plan::Excluded>,
@@ -425,6 +430,7 @@ fn read(
     if plan.groups.iter().all(|group| group.group.games == 0)
         && plan.system_files.is_empty()
         && plan.media.is_empty()
+        && plan.unmatched.files == 0
     {
         let message = format!("{} has no games.", scan.source.request.chosen.display());
         return Err(ApiError::new("source_empty", message));
@@ -598,6 +604,7 @@ fn plan(
         restored_files: plan.restored.len(),
         media: plan.media,
         artwork: plan.artwork,
+        unmatched: plan.unmatched,
         system_files: names(plan.system_files),
         settings: names(plan.settings),
         excluded: plan.excluded,

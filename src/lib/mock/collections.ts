@@ -77,6 +77,8 @@ export interface Collection {
   saves: number
   settings: string[]
   excluded: T.ExcludedFiles[]
+  /** Artwork of games that neither it nor the vault has. */
+  unmatched: T.ImportPlan['unmatched']
 }
 
 /** The same numbers for the same seed. */
@@ -133,7 +135,14 @@ const skyscraper: Omit<T.ImportSource, 'path'> = {
   others: [],
 }
 
-const empty = { lists: [], noGameFiles: false, saves: 0, settings: [], excluded: [] }
+const empty = {
+  lists: [],
+  noGameFiles: false,
+  saves: 0,
+  settings: [],
+  excluded: [],
+  unmatched: { files: 0, bytes: 0 },
+}
 const samples = ['Sunward', 'Golden Vista', 'Quiet Planet']
 const smallDetails = bit('title') | bit('genre') | bit('release_date') | bit('players')
 
@@ -170,6 +179,7 @@ function small(name: string, withMedia: boolean): Collection {
     saves: old ? 2 : 0,
     settings: old ? ['snes9x.opt'] : [],
     excluded: old ? [{ reason: 'login', files: 1, examples: ['es_settings.xml'] }] : [],
+    unmatched: old ? { files: 12, bytes: 3_145_728 } : empty.unmatched,
   }
 }
 
@@ -434,9 +444,9 @@ export function collectionAt(path: string, withMedia: boolean, product = 'es-de'
           ? mediaOnly()
           : name === 'cache'
             ? { ...mediaOnly(), source: skyscraper }
-          : name === 'SHARED CARD'
-            ? shared(path, product)
-            : small(name, withMedia || name === 'OLD CARD')
+            : name === 'SHARED CARD'
+              ? shared(path, product)
+              : small(name, withMedia || name === 'OLD CARD')
   // One folder can't hold two files of one name.
   const taken = new Set<string>()
   for (const game of found.games) {

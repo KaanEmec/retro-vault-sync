@@ -3,10 +3,11 @@
 
 use super::again::{self, compare_with, continues, file_of, releases_with};
 use super::batch::{Batch, GameWork, LooseWork, Slot};
-use super::enrich::{self, Answers, Settle};
+use super::enrich::{self, Answers, Had, Settle};
 use super::journal::{self, Report, ReportItem, check_drive, ready};
 use super::known::{Held, KnownFiles};
 use super::layout::{numbered, part_paths};
+use super::leftovers::{self, Owners};
 use super::match_certainty::{Matcher, Verdict};
 use super::pictures::{Loose, listed_type};
 use super::plan::{self, Blocker, Choices, Goal, ImportPlan};
@@ -19,6 +20,7 @@ use crate::catalog::files::{FileKind, check_relative};
 use crate::catalog::operations::OperationState;
 use crate::catalog::releases::{NewMedia, Release, ReleaseKind};
 use crate::catalog::sources::Remembered;
+use crate::catalog::undo::ImportChanges;
 use crate::drive::drive_of;
 use crate::error::IoPath;
 use crate::export::own::OwnCard;
@@ -33,9 +35,6 @@ use formats::model::MediaType;
 use formats::paths::stem;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-
-/// Folder in `media/` for artwork that waits for its game.
-const UNMATCHED: &str = "unmatched";
 
 /// Does the work of an import that began, or goes on with one that stopped. An error means that
 /// it stopped, and that it can continue. The game database checks the matches that the person
@@ -119,6 +118,8 @@ fn work(
         source_id,
         known,
         lost: compared.lost,
+        had: compared.media,
+        owners: None,
         plan,
         remembered,
         own,
@@ -150,6 +151,10 @@ pub(super) struct Run<'a> {
     pub known: KnownFiles<'a>,
     /// Files to put back, with their place in the vault.
     lost: HashMap<PathBuf, String>,
+    /// What games of the vault had before the import.
+    had: HashMap<i64, HashMap<MediaType, Had>>,
+    /// Made for the first artwork without a game, when all games are in the catalog.
+    owners: Option<Owners>,
     plan: ImportPlan,
     /// For the next import of the source.
     remembered: Remembered,
@@ -173,16 +178,16 @@ impl Progress for Quiet<'_> {
 }
 
 enum Step<'a> {
-    /// With its position in the source.
+    /// Each with its position in the source.
     Game(usize, &'a FoundGame),
-    Loose(&'a Loose),
+    Loose(usize, &'a Loose),
 }
 
 impl Step<'_> {
     fn key(&self) -> String {
         match self {
             Step::Game(_, game) => game.key().to_string(),
-            Step::Loose(loose) => format!("artwork {}", loose.file.path.display()),
+            Step::Loose(_, loose) => format!("artwork {}", loose.file.path.display()),
         }
     }
 }
@@ -192,7 +197,8 @@ impl<'a> Run<'a> {
         // A source can have more games than before the stop, so the steps go by their names.
         let finished = self.vault.catalog.finished_steps(self.operation)?;
         let games = self.source.games.iter().enumerate().map(|(i, game)| Step::Game(i, game));
-        for step in games.chain(self.source.loose.iter().map(Step::Loose)) {
+        let loose = self.source.loose.iter().enumerate().map(|(i, loose)| Step::Loose(i, loose));
+        for step in games.chain(loose) {
             let key = step.key();
             if finished.contains(&key) {
                 continue;
@@ -200,7 +206,7 @@ impl<'a> Run<'a> {
             self.meter.progress.check()?;
             let result = match step {
                 Step::Game(index, game) => self.game(index, game),
-                Step::Loose(loose) => self.loose(loose),
+                Step::Loose(index, loose) => self.loose(index, loose),
             };
             match result {
                 Ok(()) => {}
@@ -209,7 +215,7 @@ impl<'a> Run<'a> {
                     self.check_connected()?;
                     let name = match step {
                         Step::Game(_, game) => plan::title(game),
-                        Step::Loose(loose) => loose.file.name(),
+                        Step::Loose(_, loose) => loose.file.name(),
                     };
                     self.batch.failed.push(ReportItem { name, detail: reason });
                 }
@@ -239,14 +245,24 @@ impl<'a> Run<'a> {
             self.report.failed.extend(failed);
         }
         self.report.notes = plan::other_notes(self.source);
+        let is_left_out = !self.choices.keep_unmatched;
+        self.report.artwork_left_out = if is_left_out { self.plan.unmatched.files } else { 0 };
         let catalog = &self.vault.catalog;
-        catalog.batch(|| {
+        let added = &self.report.releases;
+        let is_added = |id| added.iter().any(|&(first, last)| (first..=last).contains(&id));
+        let linked = catalog.batch(|| {
+            let mut changes = ImportChanges::default();
+            let linked = leftovers::link_arrived(self.vault, is_added, &mut changes)?;
+            catalog.keep_import_changes(self.operation, &changes)?;
             for collection in &self.source.library.collections {
                 catalog.keep_collection(self.source_id, collection)?;
             }
             catalog.remember_for_import(self.operation, self.source_id, &self.remembered)?;
-            catalog.link_arcade_sets()
-        })
+            catalog.link_arcade_sets()?;
+            Ok(linked)
+        })?;
+        self.report.artwork_linked += linked;
+        Ok(())
     }
 
     /// The games are in the catalog now, and settings can be linked to them.
@@ -600,10 +616,8 @@ impl<'a> Run<'a> {
         Ok(slot)
     }
 
-    fn loose(&mut self, loose: &Loose) -> std::result::Result<(), Failure> {
-        if !self.choices.takes(loose.kind)
-            || !plan::is_wanted(self.choices, &self.plan.taken, loose.game)
-        {
+    fn loose(&mut self, index: usize, loose: &Loose) -> std::result::Result<(), Failure> {
+        if !self.choices.takes(loose.kind) || !self.plan.loose[index] {
             return Ok(());
         }
         // The games must be in the catalog before something can be asked about them.
@@ -620,11 +634,22 @@ impl<'a> Run<'a> {
             {
                 return Ok(());
             }
-        } else if enrich::is_deleted(&self.vault.catalog, &loose.file, self.meter.progress)? {
+        }
+        let owners = if loose.game.is_none() { self.owners_of(loose)? } else { None };
+        // What the person deleted while it had no game stays out until it has one.
+        let stays = match &owners {
+            Some(owners) => owners.is_empty(),
+            None => {
+                release.is_none()
+                    && enrich::is_deleted(&self.vault.catalog, &loose.file, self.meter.progress)?
+            }
+        };
+        if stays {
             return Ok(());
         }
         let system = game.and_then(|game| self.choices.of(&self.source.groups[game.group]).1);
-        let system = system.filter(|_| release.is_some()).unwrap_or(UNMATCHED);
+        let system = system.filter(|_| release.is_some()).or(loose.console.as_deref());
+        let system = system.unwrap_or(leftovers::UNKNOWN_CONSOLE);
         let name = loose.file.name();
         let mut new = Vec::new();
         let file = self.picture(&loose.file, loose.kind, system, stem(&name), &mut new)?;
@@ -633,9 +658,37 @@ impl<'a> Run<'a> {
             path: loose.file.path.clone(),
             kind: loose.kind,
             release,
+            owners: owners.unwrap_or_default(),
             file,
             new,
         });
         Ok(())
+    }
+
+    /// The games of the vault that artwork belongs to for certain and that take it. `None` when
+    /// it has no such game.
+    fn owners_of(&mut self, loose: &Loose) -> Result<Option<Vec<i64>>> {
+        let catalog = &self.vault.catalog;
+        if self.owners.is_none() {
+            self.owners = Some(Owners::of_vault(catalog)?);
+        }
+        let name = loose.file.name();
+        let owners = self.owners.as_ref();
+        let found = owners.and_then(|all| all.of(loose.console.as_deref(), &name, loose.kind));
+        let Some((games, _)) = found else { return Ok(None) };
+        let settle =
+            Settle { overwrite: &self.choices.overwrite, answers: &self.answers, game: "" };
+        let mut taking = Vec::new();
+        for release in catalog.releases(games)? {
+            let had = self.had.entry(release.id).or_insert_with(|| enrich::had(&release));
+            let had = had.get(&loose.kind).copied().unwrap_or_default();
+            if settle.takes_media(loose.kind, had)
+                && !self.is_copy(&loose.file, Some(&release))
+                && !self.is_removed(release.id, loose.kind, &loose.file)?
+            {
+                taking.push(release.id);
+            }
+        }
+        Ok(Some(taking))
     }
 }

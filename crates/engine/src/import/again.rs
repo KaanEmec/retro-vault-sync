@@ -1,9 +1,10 @@
 //! What the vault has already of a source: games that came in before, and what is new to them.
 //! Titles are never compared, because two editions of a game often share one.
 
-use super::enrich::{Brought, Had, Kind, Look, Settle, had_for, is_removed, look};
+use super::enrich::{Brought, Had, Kind, Look, Settle, had, had_for, is_removed, look};
 use super::known::{Held, KnownFiles};
 use super::layout::details;
+use super::leftovers::Owners;
 use super::match_certainty::Matcher;
 use super::source::{FoundGame, FoundPart, Source, SourceFile};
 use crate::Result;
@@ -38,6 +39,9 @@ pub struct Compared {
     /// The media that the games of the vault that the source has hold, by release, so that a
     /// plan can tell where the rules would place new ones.
     pub(super) media: HashMap<i64, HashMap<MediaType, Had>>,
+    /// The games of the vault that artwork without a game in the source belongs to for certain,
+    /// by its place in the source.
+    pub(super) owners: HashMap<PathBuf, Vec<i64>>,
 }
 
 #[derive(Debug, Default, Clone)]
@@ -172,6 +176,20 @@ pub(super) fn compare_with(
     }
     for loose in &source.loose {
         compared.note(&loose.file, files.likely(&loose.file, None, progress)?);
+    }
+    if source.loose.iter().any(|loose| loose.is_missing) {
+        let owners = Owners::of_vault(&vault.catalog)?;
+        for loose in source.loose.iter().filter(|loose| loose.is_missing) {
+            let found = owners.of(loose.console.as_deref(), &loose.file.name(), loose.kind);
+            if let Some((games, _)) = found {
+                compared.owners.insert(loose.file.path.clone(), games.to_vec());
+            }
+        }
+        // All at once, because a folder of pictures can have one for every game.
+        let games: HashSet<i64> = compared.owners.values().flatten().copied().collect();
+        for release in vault.catalog.releases(&Vec::from_iter(games))? {
+            compared.media.entry(release.id).or_insert_with(|| had(&release));
+        }
     }
     let system = &source.system;
     let files = system.files.iter().map(|file| (&file.sha256, &file.path));

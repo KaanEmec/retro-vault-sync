@@ -41,6 +41,10 @@ const IS_STILL_BETTER: &str = "(substr(q.grp, 1, 14) != 'better-detail:' OR EXIS
       AND v.field = json_extract(q.proposal, '$.field') AND v.edited IS NULL AND NOT v.cleared
       AND v.imported = json_extract(q.proposal, '$.shown')))";
 
+/// The group of titles that an arcade list has for the set of a game with another title (D-140).
+/// A yes makes the title the person's own, as with [`DESTINATION_CHANGE`].
+pub const ARCADE_TITLE: &str = "arcade-title";
+
 /// Whether a group is [`NAME_MATCH`], or one of its parts, such as `online-name-match:snes`
 /// for what can be answered together for a console.
 pub fn is_name_match(group: &str) -> bool {
@@ -159,14 +163,18 @@ impl Catalog {
     }
 
     /// Questions in one state, group by group, for Needs attention: without those of
-    /// [`DATABASE_UPDATE`].
+    /// [`DATABASE_UPDATE`], and of [`ARCADE_TITLE`] once the person wrote or cleared the title.
     pub fn questions(&self, state: QuestionState) -> Result<Vec<Question>> {
         self.rows(
             &format!(
-                "SELECT * FROM questions q WHERE state = ?1 AND grp != ?2 AND {IS_STILL_BETTER}
+                "SELECT * FROM questions q WHERE state = ?1 AND grp != ?2
+                   AND NOT (grp = ?3 AND EXISTS (SELECT 1 FROM release_fields v
+                     WHERE v.release_id = q.release_id AND v.field = 'title'
+                       AND (v.edited IS NOT NULL OR v.cleared)))
+                   AND {IS_STILL_BETTER}
                  ORDER BY grp, id"
             ),
-            [state.as_str(), DATABASE_UPDATE],
+            [state.as_str(), DATABASE_UPDATE, ARCADE_TITLE],
             question,
         )
     }
@@ -300,10 +308,7 @@ impl Catalog {
                 for (release, media) in links {
                     self.link_media(*release, media, &mut before)?;
                 }
-                let answer = match links[..] {
-                    [] => QuestionState::Rejected,
-                    _ => QuestionState::Accepted,
-                };
+                let answer = settled_as(links);
                 before.questions.push((*question, QuestionState::Open));
                 self.execute(
                     "UPDATE questions SET state = ?2 WHERE id = ?1",
@@ -313,6 +318,31 @@ impl Catalog {
             self.remember("answers", &before)?;
             Ok(())
         })
+    }
+
+    /// The same at the end of an import, for questions in this state. Undo of the import takes
+    /// it back.
+    pub(crate) fn settle_for_import(
+        &self,
+        settled: &[(i64, Vec<(i64, NewMedia)>)],
+        state: QuestionState,
+        changes: &mut ImportChanges,
+    ) -> Result<()> {
+        if !settled.is_empty() {
+            // The person's last answers can't be undone over it.
+            self.forget_undo()?;
+        }
+        for (question, links) in settled {
+            for (release, media) in links {
+                self.link_imported(*release, media, None, changes)?;
+            }
+            changes.answered.push((*question, state));
+            self.execute(
+                "UPDATE questions SET state = ?2 WHERE id = ?1",
+                (question, settled_as(links).as_str()),
+            )?;
+        }
+        Ok(())
     }
 
     /// The started file of each game, by its console.
@@ -346,8 +376,13 @@ impl Catalog {
                 before.fields.push((release, *field, current));
                 self.put_field(release, *field, &value)
             }
-            Proposal::Field { field, value, .. } if question.group == DESTINATION_CHANGE => {
+            Proposal::Field { field, value, .. }
+                if [DESTINATION_CHANGE, ARCADE_TITLE].contains(&question.group.as_str()) =>
+            {
                 let current = self.field(release, *field)?;
+                if question.group == ARCADE_TITLE && current.is_personal() {
+                    return Ok(());
+                }
                 let value =
                     FieldValue { edited: Some(value.clone()), cleared: false, ..current.clone() };
                 before.fields.push((release, *field, current));
@@ -406,6 +441,11 @@ impl Catalog {
             Proposal::Save { copy } => self.make_newest(*copy, before),
         }
     }
+}
+
+/// The answer to a question about a picture: none of its links says that a game shows it already.
+fn settled_as(links: &[(i64, NewMedia)]) -> QuestionState {
+    if links.is_empty() { QuestionState::Rejected } else { QuestionState::Accepted }
 }
 
 /// A match by name that the person said yes to counts as their answer.

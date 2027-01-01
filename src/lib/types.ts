@@ -291,6 +291,8 @@ export interface BetterDetails {
 export interface FilledDetails {
   games: number
   details: number
+  /** Titles of arcade lists that now wait in Needs attention, because the games have others. */
+  titles: number
   /** What `undoFill` takes back, `null` when the run filled nothing. */
   change: number | null
 }
@@ -672,6 +674,9 @@ export interface ImportChoices {
   leaveStates?: boolean
   /** What the pictures of a numbered artwork folder show, by `PlannedArtwork.id`. */
   artwork: Record<string, MediaType>
+  /** Artwork whose game is neither in the source nor in the vault comes along and waits for it in
+   *  Needs attention. Remembered for the next import of the source. */
+  keepUnmatched: boolean
 }
 
 /** Everything, a part, or media and details for games that are in the vault. */
@@ -719,6 +724,9 @@ export interface ImportPlan {
   media: MediaTotal[]
   /** Artwork folders that the launcher only numbers, if chosen games have pictures in them. */
   artwork: PlannedArtwork[]
+  /** Artwork whose game isn't there, whatever `keepUnmatched` says. Only on the route
+   *  `everything`. */
+  unmatched: { files: number; bytes: number }
   systemFiles: string[]
   settings: string[]
   /** Files that aren't copied, by reason. */
@@ -1515,6 +1523,10 @@ export interface Report {
   filledDetails: number
   replaced: number
   later: number
+  /** Artwork that found its game in the vault, and artwork whose game isn't there and that stayed
+   *  at the source. */
+  artworkLinked: number
+  artworkLeftOut: number
   /** `possible` until the next import starts. `null` for an export, and when it is too late. */
   undo: 'possible' | 'undone' | null
 }

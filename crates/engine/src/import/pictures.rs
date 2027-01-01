@@ -5,6 +5,7 @@ use crate::scan::{FoundFile, Scan};
 use formats::model::{Field, MediaType, SourceMedia};
 use formats::names::{self, title_key};
 use formats::paths::{extension, file_name, stem};
+use formats::systems;
 use std::collections::{HashMap, HashSet};
 use std::fs::File;
 use std::io::Read;
@@ -30,6 +31,10 @@ pub(super) struct Loose {
     pub kind: MediaType,
     /// Position of the game that is suggested. `None` when nothing fits or several do.
     pub game: Option<usize>,
+    /// No game of the source has its name or its title.
+    pub is_missing: bool,
+    /// The console that a folder above it names, for finding its game in the vault.
+    pub console: Option<String>,
 }
 
 /// Folder names of launchers and what the pictures in them show. Letters and digits only.
@@ -186,15 +191,24 @@ pub(super) fn attach(
             fitting.entry((game, picture.kind)).or_default().push((fit, picture));
             continue;
         }
+        let mut is_named = names.is_named(&picture);
         if let Some((name, kind)) = picture.ended.take() {
             (picture.stem, picture.kind) = (name, kind);
             if let Some((game, fit)) = names.exact(&picture) {
                 by_ending.entry((game, kind)).or_default().push((fit, picture));
                 continue;
             }
+            is_named |= names.is_named(&picture);
         }
-        let game = names.similar(&picture);
-        loose.push(Loose { file: picture.file, kind: picture.kind, game });
+        let titled = names.titled(&picture);
+        let game = if let [game] = titled[..] { Some(game) } else { None };
+        loose.push(Loose {
+            game,
+            is_missing: !is_named && titled.is_empty(),
+            console: names.console(&picture),
+            file: picture.file,
+            kind: picture.kind,
+        });
     }
     link(games, fitting, &mut loose);
     // Such files are often copies of the others or of each other. RetroPie gets its covers once
@@ -238,7 +252,9 @@ fn link(games: &mut [FoundGame], fitting: Fitting, loose: &mut Vec<Loose>) {
         let is_tie = !has_main && pictures.iter().filter(|(fit, _)| *fit == best).count() > 1;
         for (fit, picture) in pictures {
             if is_tie && fit == best {
-                loose.push(Loose { file: picture.file, kind, game: Some(game) });
+                let (is_missing, console) = (false, None);
+                let game = Some(game);
+                loose.push(Loose { file: picture.file, kind, game, is_missing, console });
             } else {
                 let (region, unnamed) = (None, None);
                 games[game].media.push(FoundMedia {
@@ -315,18 +331,39 @@ impl<'a> Names<'a> {
         }
     }
 
-    fn similar(&self, picture: &Picture) -> Option<usize> {
+    /// Whether any game has the picture's name, also when several have.
+    fn is_named(&self, picture: &Picture) -> bool {
+        let named = self.exact.get(file_name(&picture.stem));
+        named.is_some_and(|games| !self.of_console(games, picture).is_empty())
+    }
+
+    /// The games with a similar title.
+    fn titled(&self, picture: &Picture) -> Vec<usize> {
         let whole = picture.file.name();
         let name = match without_ending(stem(&whole), picture.kind) {
             Some((name, _)) => format!("{name}.{}", extension(&whole)),
             None => whole,
         };
         let key = title_key(&names::parse(&name, false).title);
-        let games = self.titles.get(&key).filter(|_| !key.is_empty())?;
-        match self.of_console(games, picture)[..] {
-            [(game, _)] => Some(*game),
-            _ => None,
-        }
+        let games = self.titles.get(&key).filter(|_| !key.is_empty());
+        let games = games.map(|games| self.of_console(games, picture)).unwrap_or_default();
+        games.into_iter().map(|(game, _)| *game).collect()
+    }
+
+    /// The console of the nearest folder above the picture that names one. `None` when that
+    /// folder holds several.
+    fn console(&self, picture: &Picture) -> Option<String> {
+        let named = |folder: &str| {
+            let mut systems = self.consoles.iter().filter(|[name, _]| name == folder);
+            match systems.next() {
+                Some([_, first]) => Some(
+                    (systems.all(|[_, system]| system == first) && systems::get(first).is_some())
+                        .then(|| first.clone()),
+                ),
+                None => systems::find(folder).map(|system| Some(system.id.to_string())),
+            }
+        };
+        picture.stem.rsplit('/').skip(1).find_map(named).flatten()
     }
 
     /// The games that remain when a folder above the picture names a console.

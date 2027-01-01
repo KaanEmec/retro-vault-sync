@@ -62,6 +62,10 @@ pub struct Choices {
     /// What the pictures show in a folder whose name doesn't say it, by [`artwork_id`].
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub artwork: BTreeMap<String, MediaType>,
+    /// Artwork whose game is neither in the source nor in the vault comes along and waits for
+    /// it in Needs attention. Otherwise it stays at the source and asks nothing.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub keep_unmatched: bool,
 }
 
 /// `MAME/Artwork1`: the console as the source names it, and its folder.
@@ -91,6 +95,7 @@ impl Default for Choices {
             same_files: BTreeSet::new(),
             leave_states: false,
             artwork: BTreeMap::new(),
+            keep_unmatched: false,
         }
     }
 }
@@ -181,6 +186,9 @@ pub struct ImportPlan {
     pub media: Vec<MediaTotal>,
     /// Folders whose pictures can show anything, if the taken games have some of them.
     pub artwork: Vec<PlannedArtwork>,
+    /// Artwork whose game isn't there, whatever [`Choices::keep_unmatched`] says. None of it is
+    /// in the vault, as far as samples tell.
+    pub unmatched: Unmatched,
     /// The BIOS files and settings that come along: all of them, or with Only a part those of
     /// the systems of the taken games.
     pub system_files: Vec<PathBuf>,
@@ -197,6 +205,8 @@ pub struct ImportPlan {
     pub blockers: Vec<Blocker>,
     /// For each game of the source, by its position.
     pub(super) taken: Vec<Take>,
+    /// Whether the artwork without a sure game comes along, by its position in `Source::loose`.
+    pub(super) loose: Vec<bool>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -282,6 +292,13 @@ pub struct MediaTotal {
     pub bytes: u64,
 }
 
+/// Artwork whose game isn't there.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize)]
+pub struct Unmatched {
+    pub files: usize,
+    pub bytes: u64,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Excluded {
     pub reason: Reason,
@@ -353,7 +370,7 @@ pub fn plan(source: &Source, choices: &Choices, goal: &Goal) -> Result<ImportPla
             total.bytes += size_on_drive(file.size, block);
         }
     };
-    let mut seen_media = HashSet::new();
+    let (mut seen_media, mut seen_unmatched) = (HashSet::new(), HashSet::new());
     let is_lost = |path: &PathBuf| goal.compared.is_some_and(|known| known.lost.contains_key(path));
     let mut restored = BTreeSet::new();
     let mut note_lost = |path: &PathBuf| {
@@ -510,12 +527,30 @@ pub fn plan(source: &Source, choices: &Choices, goal: &Goal) -> Result<ImportPla
         }
     }
     for loose in &source.loose {
-        let is_wanted = is_wanted(choices, &plan.taken, loose.game);
-        if choices.takes(loose.kind) && is_wanted {
-            note_lost(&loose.file.path);
+        let (path, kind) = (&loose.file.path, loose.kind);
+        let mut comes = is_wanted(choices, &plan.taken, loose.game);
+        let owners = goal.compared.and_then(|known| known.owners.get(path));
+        if let Some(owners) = owners.filter(|_| comes) {
+            // Nothing would use a second cover with Fill gaps.
+            let settle = Settle { overwrite: &choices.overwrite, answers: &answers, game: "" };
+            comes = owners.iter().any(|release| {
+                let had = goal.compared.and_then(|known| known.media.get(release)?.get(&kind));
+                settle.takes_media(kind, had.copied().unwrap_or_default())
+            });
+        } else if comes && loose.is_missing {
+            comes = choices.keep_unmatched;
+            let is_held = goal.compared.is_some_and(|known| known.files.contains(path));
+            if choices.takes(kind) && !is_held && seen_unmatched.insert(path.as_os_str()) {
+                plan.unmatched.files += 1;
+                plan.unmatched.bytes += size_on_drive(loose.file.size, block);
+            }
         }
-        if is_wanted && seen_media.insert(loose.file.path.as_os_str()) {
-            add_media(&loose.file, loose.kind);
+        plan.loose.push(comes);
+        if choices.takes(kind) && comes {
+            note_lost(path);
+        }
+        if comes && seen_media.insert(path.as_os_str()) {
+            add_media(&loose.file, kind);
         }
     }
     plan.artwork = artwork(source, choices, &plan.taken);
@@ -644,7 +679,7 @@ pub(super) fn check_source(request: &Request, vault: &Path) -> Result<()> {
 /// belong to, and with Only a part when it may belong to any. Artwork that fits no game also
 /// stays out of an import of media and details alone, or a limited one, because nobody could
 /// say which game of the vault it is for.
-pub(super) fn is_wanted(choices: &Choices, taken: &[Take], game: Option<usize>) -> bool {
+fn is_wanted(choices: &Choices, taken: &[Take], game: Option<usize>) -> bool {
     match game {
         Some(game) => taken[game].is_taken(),
         None => choices.picked.is_none() && choices.limit.is_none() && !choices.no_new_games,
@@ -694,6 +729,7 @@ fn empty(source: &Source, choices: &Choices, goal: &Goal) -> ImportPlan {
         restored: Vec::new(),
         media: Vec::new(),
         artwork: Vec::new(),
+        unmatched: Unmatched::default(),
         system_files: Vec::new(),
         settings: Vec::new(),
         excluded: Vec::new(),
@@ -705,6 +741,7 @@ fn empty(source: &Source, choices: &Choices, goal: &Goal) -> ImportPlan {
         missing_bytes: 0,
         blockers: Vec::new(),
         taken: Vec::new(),
+        loose: Vec::new(),
     }
 }
 

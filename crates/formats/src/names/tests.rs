@@ -267,3 +267,52 @@ fn sides_and_tracks_are_removed_too() {
     assert_eq!(disc_name("Dune Patrol (USA) (Track 02).bin"), None);
     assert_eq!(disc_name("Dune Patrol (USA).cue"), None);
 }
+
+#[test]
+fn known_words_join_the_version() {
+    for (file, version) in [
+        ("Star Hopper (USA).sfc", None),
+        ("Star Hopper (USA) [!].sfc", None),
+        ("Star Hopper (World) (Aftermarket) (Unl).nes", Some("Unlicensed")),
+        ("Star Hopper (USA) (Rev 1) (Proto).sfc", Some("Rev 1, Proto")),
+        ("Star Hopper (USA) (Beta 2) (1994-03-11).sfc", Some("Beta 2")),
+        ("Star Hopper (U) [h1C][a2].smc", Some("Hack, Alternate 2")),
+        ("Star Hopper (JUE) [T+Fre1.0_Group].smc", Some("Translation")),
+        ("Star Hopper v1.2 (1988)(Fable Soft)[cr ABC][t +2 ABC].adf", {
+            Some("v1.2, Cracked by ABC, Trainer +2 ABC")
+        }),
+        ("Star Hopper (1988)(Fable Soft)(US)(beta).adf", Some("Beta")),
+        ("Star Hopper (Hack).zip", Some("Hack")),
+        ("Star Hopper (Hack) (Hack).zip", Some("Hack")),
+        ("Star Hopper (USA) (Winter Hack by Nobody).sfc", Some("Winter Hack by Nobody")),
+        ("Star Hopper (bootleg).md", Some("bootleg")),
+        ("Star Hopper (Version 2).lha", Some("Version 2")),
+        ("Star Hopper (Hackney Edition) (Version Two).zip", None),
+    ] {
+        let name = parse(file, false);
+        assert_eq!(name.fields().get(&Field::Revision).map(String::as_str), version, "{file}");
+        assert!(name.title == "Star Hopper", "{file}: {}", name.title);
+    }
+}
+
+#[test]
+fn a_description_gives_the_title_and_the_version() {
+    for (description, title, version) in [
+        ("Orbit Kite", "Orbit Kite", None),
+        ("Orbit Kite (World, set 2)", "Orbit Kite", Some("World, set 2")),
+        ("Orbit Dash (bootleg of Orbit Kite)", "Orbit Dash", Some("bootleg of Orbit Kite")),
+        ("Orbit Kite (Japan) (prototype)", "Orbit Kite", Some("Japan, prototype")),
+        ("Orbit Kite (V2.1)(Hack)[set 1]", "Orbit Kite", Some("V2.1, Hack, set 1")),
+        ("Orbit Kite (V1.0 (Beta), Japan)", "Orbit Kite", Some("V1.0 (Beta), Japan")),
+        ("Orbit Kite (Turbo) 97 (Asia)", "Orbit Kite (Turbo) 97", Some("Asia")),
+        ("Orbit Kite Mix v0.13", "Orbit Kite Mix v0.13", None),
+        ("Orbit Kite (World", "Orbit Kite (World", None),
+        ("Orbit Kite ()", "Orbit Kite", None),
+        ("Kite, The (World)", "The Kite", Some("World")),
+        ("(Orbit)", "(Orbit)", None),
+        (" ", "", None),
+    ] {
+        let found = described(description);
+        assert_eq!((found.0.as_str(), found.1.as_deref()), (title, version), "{description}");
+    }
+}

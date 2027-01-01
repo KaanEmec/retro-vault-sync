@@ -764,7 +764,7 @@ export const text = {
     showAll: 'Show everything',
     settleTitle: (items: number) => `The app can answer ${count(items, 'question')} for you`,
     settleText:
-      'The files carry the name of an arcade game in your vault, or a game shows them already. You can undo it.',
+      'The files carry the name of a game in your vault, or a game shows them already. You can undo it.',
     settle: (items: number) => `Answer ${number(items)}`,
     search: 'Search this list',
     nothingFits: 'Nothing fits this search.',
@@ -999,6 +999,9 @@ export const text = {
     onlyKinds: (...kinds: string[]) => `Only ${list(kinds)}`,
     videos: 'Videos',
     leftOut: 'Left out',
+    unmatched: 'Artwork of games that aren’t here',
+    unmatchedText: (files: number) =>
+      `${count(files, 'file')}. If they come along, they wait in Needs attention until their game arrives.`,
     familiar: (games: number) => `${count(games, 'game')} look familiar`,
     familiarText: 'Same name, but another file. They come in as games of their own.',
     checkThem: 'Check them',
@@ -1324,6 +1327,9 @@ export const text = {
     replacedKept: (things: number) =>
       `${count(things, 'picture or detail', 'pictures or details')} replaced. The old ones are kept.`,
     later: (questions: number) => `${count(questions, 'question')} wait in Needs attention`,
+    artworkLinked: (files: number) => `${count(files, 'artwork file')} found a game in your vault`,
+    artworkLeftOut: (files: number) =>
+      `${count(files, 'artwork file')} left out, because the game isn’t here`,
     undoLine: 'Changed your mind?',
     undoLineText: 'Possible until the next import.',
     undo: 'Undo this import',
@@ -1982,12 +1988,15 @@ export const text = {
     nothing: 'Choose a system for at least one list.',
     fill: 'Fill in empty details',
     fillText:
-      'Genre, year, players, developer, publisher and series of every game, where a database knows them. Details from your libraries, your edits and details you cleared stay as they are.',
+      'Genre, year, players, developer, publisher, series and version of every game, where a database knows them, and the title of arcade games that have none. Details from your libraries, your edits and details you cleared stay as they are.',
     filling: 'Filling in details…',
-    filled: (details: number, games: number) =>
-      details
-        ? `Filled in ${count(details, 'detail')} of ${count(games, 'game')}.`
-        : 'No database knows more about the games.',
+    filled: (details: number, games: number, titles: number) =>
+      [
+        details && `Filled in ${count(details, 'detail')} of ${count(games, 'game')}.`,
+        titles && `${count(titles, 'other title')} for arcade games in Needs attention.`,
+      ]
+        .filter(Boolean)
+        .join(' ') || 'No database knows more about the games.',
     unfilled: 'The filled-in details were taken out again.',
     fillNow: 'Fill in details',
     better: 'Find better details',
@@ -2025,6 +2034,8 @@ export const text = {
         players: 'players',
         genre: 'genres',
         series: 'series',
+        title: 'titles',
+        revision: 'versions',
       }
       const details = given.flatMap((field) => words[field] ?? [])
       return `Gives ${list([...new Set([...(games ? ['names', 'checksums'] : []), ...details])])}`

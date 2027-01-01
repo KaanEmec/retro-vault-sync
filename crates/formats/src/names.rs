@@ -58,6 +58,44 @@ pub enum Flag {
     AddOn,
 }
 
+impl Flag {
+    /// In a version, such as `Beta 2` or `Cracked by ABC`. `None` for what makes no version.
+    fn word(self, detail: Option<&str>) -> Option<String> {
+        let word = match self {
+            Self::Demo => "Demo",
+            Self::Sample => "Sample",
+            Self::Alpha => "Alpha",
+            Self::Beta => "Beta",
+            Self::Proto => "Proto",
+            Self::Unlicensed => "Unlicensed",
+            Self::Pirate => "Pirate",
+            Self::BadDump => "Bad dump",
+            Self::Overdump => "Overdump",
+            Self::Alternate => "Alternate",
+            Self::Fixed => "Fixed",
+            Self::Hack => "Hack",
+            Self::Trainer => "Trainer",
+            Self::Cracked => "Cracked",
+            Self::Translation => "Translation",
+            Self::Bios
+            | Self::Aftermarket
+            | Self::Homebrew
+            | Self::PublicDomain
+            | Self::Verified
+            | Self::Update
+            | Self::AddOn => return None,
+        };
+        Some(match detail {
+            Some(who) if self == Self::Cracked => format!("{word} by {who}"),
+            Some(detail) if self == Self::Trainer || tags::is_digits(detail) => {
+                format!("{word} {detail}")
+            }
+            // The codes of GoodTools, such as `1C` or `Fre1.0_Group`, say nothing to a reader.
+            _ => word.to_string(),
+        })
+    }
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct FileName {
     pub style: Style,
@@ -108,7 +146,7 @@ impl FileName {
         put(Field::AltTitles, self.alt_title.clone().unwrap_or_default());
         put(Field::Region, self.regions.join("; "));
         put(Field::Language, self.languages.join("; "));
-        put(Field::Revision, self.revision.clone().unwrap_or_default());
+        put(Field::Revision, self.version().unwrap_or_default());
         put(Field::Publisher, self.publisher.clone().unwrap_or_default());
         // A No-Intro date is the date of a build, not of a release.
         if self.style == Style::Tosec {
@@ -116,6 +154,19 @@ impl FileName {
             put(Field::ReleaseDate, tags::known_date(date));
         }
         fields
+    }
+
+    /// What tells the editions of one game apart: the revision and the known words, such as
+    /// `Rev 1, Proto`.
+    pub fn version(&self) -> Option<String> {
+        let words = self.flags.iter().filter_map(|(flag, detail)| flag.word(detail.as_deref()));
+        let mut all: Vec<String> = Vec::new();
+        for word in self.revision.iter().cloned().chain(words) {
+            if !all.contains(&word) {
+                all.push(word);
+            }
+        }
+        (!all.is_empty()).then(|| all.join(", "))
     }
 
     fn apply(&mut self, tag: Tag) {
@@ -129,6 +180,7 @@ impl FileName {
             }
             Tag::Languages(languages) => self.languages.extend(languages),
             Tag::Revision(revision) => match &mut self.revision {
+                Some(first) if *first == revision => {}
                 Some(first) => *first = format!("{first}; {revision}"),
                 none => *none = Some(revision),
             },
@@ -179,6 +231,20 @@ pub fn parse(file_name: &str, arcade: bool) -> FileName {
     let title = read_segments(&mut name, stem, &segments);
     set_title(&mut name, title);
     name
+}
+
+/// The title and the version in the description of an arcade set: `Orbit Kite (World, set 2)` is
+/// `Orbit Kite` in the version `World, set 2`. Every bracket behind the title counts, as written.
+/// One with more title behind it belongs to the title.
+pub fn described(description: &str) -> (String, Option<String>) {
+    let segments = tags::segments(description);
+    let Some(last) = segments.iter().rposition(Segment::is_text) else {
+        return (description.trim().to_string(), None);
+    };
+    let groups = segments[last + 1..].iter().map(|group| group.inner.trim());
+    let version = groups.filter(|group| !group.is_empty()).collect::<Vec<_>>().join(", ");
+    let title = title::display(description[..segments[last].end()].trim());
+    (title, Some(version).filter(|version| !version.is_empty()))
 }
 
 /// Applies every tag and returns the part of the name that is the title.

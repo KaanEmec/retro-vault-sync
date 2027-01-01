@@ -53,6 +53,7 @@ export const usualChoices = (groups: T.ImportGroupChoice[]): T.ImportChoices => 
   rest: {},
   limit: null,
   artwork: {},
+  keepUnmatched: false,
 })
 
 /** How a game of the collection stands to the vault. */
@@ -264,7 +265,13 @@ export function importApi(world: World): ImportApi {
     const states = Math.floor(collection.saves / 2)
     const statesLeft = choices.leaveStates ? states : 0
     const saveBytes = (collection.saves - states) * 8192 + (states - statesLeft) * 4096
-    const neededBytes = n.gameBytes + totals.reduce((sum, item) => sum + item.bytes, 0) + saveBytes
+    const unmatched =
+      choices.route === 'everything' && !choices.limit
+        ? collection.unmatched
+        : { files: 0, bytes: 0 }
+    const keptBytes = choices.keepUnmatched ? unmatched.bytes : 0
+    const pictureBytes = totals.reduce((sum, item) => sum + item.bytes, keptBytes)
+    const neededBytes = n.gameBytes + pictureBytes + saveBytes
     // Only the copy finds out whether a save changed.
     const saves = choices.picked?.length === 0 ? 0 : collection.saves
     const work = n.newGames + totals.length + n.filledDetails + n.replaced + n.questions + saves
@@ -306,6 +313,7 @@ export function importApi(world: World): ImportApi {
       restoredFiles: 0,
       media: totals,
       artwork: [],
+      unmatched,
       systemFiles: [],
       settings: collection.settings,
       excluded: collection.excluded,
@@ -584,6 +592,7 @@ export function importApi(world: World): ImportApi {
           filledDetails: ready.filledDetails,
           replaced: ready.replaced,
           later: ready.unanswered + (choices.route === 'media' ? ready.familiarGames : 0),
+          artworkLeftOut: choices.keepUnmatched ? 0 : ready.unmatched.files,
           undo: 'possible',
         },
         () => {

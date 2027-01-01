@@ -22,6 +22,7 @@ pub mod database_files;
 pub mod database_sources;
 #[cfg(test)]
 mod tests;
+mod versions;
 pub mod write;
 
 /// The `user_version` this reader understands.
@@ -530,22 +531,24 @@ fn hits(db: &Connection, form: &Fingerprint, by: Evidence) -> rusqlite::Result<V
 /// The entries with their lists. Redump and No-Intro come before MAME.
 fn matches(db: &Connection, ids: &[i64], by: Evidence) -> rusqlite::Result<Vec<(i64, Match)>> {
     let mut query = db.prepare_cached(
-        "SELECT l.source, l.name, l.version, e.name, e.title, e.region, e.revision, l.system, e.parent
+        "SELECT l.source, l.name, l.version, e.name, e.title, e.region, l.system, e.parent
          FROM entries e JOIN lists l ON l.id = e.list_id WHERE e.id = ?1",
     )?;
     let mut found = Vec::new();
     for &id in ids {
         let row = query.query_row(params![id], |r| {
+            let entry: String = r.get(3)?;
             Ok(Match {
                 source: r.get(0)?,
                 list: r.get(1)?,
                 version: r.get(2)?,
-                entry: r.get(3)?,
                 title: r.get(4)?,
                 region: r.get(5)?,
-                revision: r.get(6)?,
-                system: r.get::<_, Option<String>>(7)?.unwrap_or_default(),
-                parent: r.get(8)?,
+                // Lists added by an earlier version know fewer words in their own column.
+                revision: names::parse(&format!("{entry}.rom"), false).version(),
+                entry,
+                system: r.get::<_, Option<String>>(6)?.unwrap_or_default(),
+                parent: r.get(7)?,
                 by,
                 verified: false,
             })

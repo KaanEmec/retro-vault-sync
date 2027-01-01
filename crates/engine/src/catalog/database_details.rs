@@ -1,6 +1,6 @@
 //! Details that game databases filled in, and which database gave each.
 
-use super::questions::BETTER_DETAIL;
+use super::questions::{BETTER_DETAIL, NewQuestion};
 use super::undo::Before;
 use super::{Catalog, id_list, named};
 use crate::Result;
@@ -14,9 +14,9 @@ pub struct Unfilled {
     pub system: String,
     /// The started file, as the game names it.
     pub file: String,
-    /// The entry of a game database that the game was recognised as, by content or with the
-    /// person's yes; a name alone is not enough.
-    pub entry: Option<String>,
+    /// What the game was recognised as, by content or with the person's yes; a name alone is not
+    /// enough.
+    pub recognised: Option<Recognised>,
     /// Those of the asked fields that have no value, no edit and were not cleared.
     pub empty: Vec<Field>,
 }
@@ -30,7 +30,16 @@ pub struct Impersonal {
     pub is_library: bool,
 }
 
-/// What the databases said of one field of a game, as `(database, value)`, the best one first.
+/// An entry of a game database, and what it was known by.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Recognised {
+    pub database: String,
+    pub entry: String,
+    pub algo: String,
+}
+
+/// What the databases said of one field of a game, as `(database, value)` the best one first,
+/// or for a title and a version the one of the first database.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Found {
     pub release: i64,
@@ -52,21 +61,28 @@ impl Catalog {
             "SELECT r.id, r.system,
                (SELECT f.name FROM release_files f WHERE f.release_id = r.id
                 ORDER BY f.is_entry DESC, f.position LIMIT 1) AS name,
-               (SELECT m.entry FROM matches m WHERE m.release_id = r.id
-                AND m.algo <> 'name') AS entry,
+               m.database, m.entry, m.algo,
                (SELECT group_concat(v.field, ' ') FROM release_fields v WHERE v.release_id = r.id
                 AND (v.imported IS NOT NULL OR v.edited IS NOT NULL OR v.cleared)) AS taken
-             FROM releases r WHERE r.kind <> 'needed' AND name IS NOT NULL ORDER BY r.id",
+             FROM releases r LEFT JOIN matches m ON m.release_id = r.id AND m.algo <> 'name'
+             WHERE r.kind <> 'needed' AND name IS NOT NULL ORDER BY r.id",
             [],
             |r| {
                 let taken: Option<String> = r.get("taken")?;
                 let taken: Vec<&str> = taken.as_deref().unwrap_or_default().split(' ').collect();
+                let recognised = match r.get("entry")? {
+                    Some(entry) => {
+                        let (database, algo) = (r.get("database")?, r.get("algo")?);
+                        Some(Recognised { database, entry, algo })
+                    }
+                    None => None,
+                };
                 let empty = fields.iter().filter(|f| !taken.contains(&f.as_str())).copied();
                 Ok(Unfilled {
                     release: r.get(0)?,
                     system: r.get(1)?,
                     file: r.get(2)?,
-                    entry: r.get(3)?,
+                    recognised,
                     empty: empty.collect(),
                 })
             },
@@ -92,15 +108,24 @@ impl Catalog {
 
     /// Fills each empty field with the first value, and keeps the values of the other databases
     /// that differ from it. A field that has a value, an edit or was cleared meanwhile
-    /// stays as it is. The whole run is one change that Undo takes back. Returns how many
-    /// games and fields it filled.
-    pub fn fill_from_databases(&self, found: &[Found]) -> Result<(usize, usize)> {
+    /// stays as it is. Asks those of `questions` that are new. The whole run is one change that
+    /// Undo takes back. Returns how many games and fields it filled and questions it asked.
+    pub fn fill_from_databases(
+        &self,
+        found: &[Found],
+        questions: &[NewQuestion],
+    ) -> Result<(usize, usize, usize)> {
         self.batch(|| {
             let filled = self.fill_found(found)?;
             let fields = filled.iter().map(|(_, releases)| releases.len()).sum();
             let games: HashSet<i64> = filled.iter().flat_map(|(_, r)| r).copied().collect();
-            self.remember("database_details", &Before { filled, ..Before::default() })?;
-            Ok((games.len(), fields))
+            let mut asked = Vec::new();
+            for question in questions {
+                asked.extend(self.ask_id(question)?);
+            }
+            let titles = asked.len();
+            self.remember("database_details", &Before { filled, asked, ..Before::default() })?;
+            Ok((games.len(), fields, titles))
         })
     }
 
@@ -246,11 +271,11 @@ impl Catalog {
         Ok(())
     }
 
-    /// Of the details that databases fill, the list and search show only the genre. Listing a
-    /// game anew takes as long as reading it, so the others leave it alone. An export writes
-    /// them all.
+    /// Of the details that databases fill, the list and search show only the title, the version
+    /// and the genre. Listing a game anew takes as long as reading it, so the others leave it
+    /// alone. An export writes them all.
     fn touch_listed(&self, release: i64, field: Field) {
-        if field == Field::Genre {
+        if matches!(field, Field::Title | Field::Revision | Field::Genre) {
             self.touch(&[release]);
         } else {
             self.touch_exported(&[release]);

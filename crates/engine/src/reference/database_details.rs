@@ -1,9 +1,11 @@
 //! Fills empty details of the games from the game databases: genre, year, players, developer,
-//! publisher and series. A game is found by the entry it was recognised as, and an arcade game
-//! by its set name, which is the same in every arcade list. A file name alone never fills a
-//! detail: the game may be another than its name says. Only empty fields are filled: a value of an
-//! imported library, an edit and a field that the person cleared all stay. Where databases
-//! differ, the best value is taken, as [`best_details`] decides, and the others are kept.
+//! publisher, series and version, and the title of arcade games that have none. A game is found
+//! by the entry it was recognised as, and an arcade game by its set name, which is the same in
+//! every arcade list. A file name alone fills nothing but the version, see [`versions`]: the game
+//! may be another than its name says. Only empty fields are filled: a value of an imported
+//! library, an edit and a field that the person cleared all stay. Where databases differ, the
+//! best value is taken, as [`best_details`] decides, and the others are kept. A title and a
+//! version are never compared: the first database in the order of [`Reference`] gives them.
 //!
 //! [`better`] finds values that are better than those the vault has, and [`offer`] puts them into
 //! Needs attention when the person asks. Nothing is replaced until they say so there.
@@ -12,10 +14,10 @@ use std::collections::{BTreeMap, HashSet};
 
 use formats::arcade::has_sets;
 use formats::model::Field;
-use formats::paths::file_stem;
 
+use super::arcade_sets::DESCRIPTION;
 use super::best_details::{self, Meaning, Said, source_of};
-use super::{Reference, database_files};
+use super::{Reference, database_files, versions};
 use crate::Result;
 use crate::catalog::Catalog;
 use crate::catalog::database_details::{Found, Impersonal, Unfilled};
@@ -35,19 +37,25 @@ pub const FIELDS: [Field; 6] = [
     Field::Series,
 ];
 
+/// What the description of an arcade set gives.
+pub const OF_SETS: [Field; 2] = [Field::Title, Field::Revision];
+
 /// What one run filled, or offers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Filled {
     pub games: usize,
     pub fields: usize,
+    /// Titles of arcade lists that now wait as questions, because the games have others.
+    pub titles: usize,
 }
 
 /// Fills the empty details of every game, as one change that Undo takes back. Nothing is
 /// written before the databases were read for all games, so a stopped run fills nothing.
 pub fn fill(catalog: &Catalog, reference: &Reference, progress: &dyn Progress) -> Result<Filled> {
     let found = find(catalog, reference, None, progress)?;
-    let (games, fields) = catalog.fill_from_databases(&found)?;
-    Ok(Filled { games, fields })
+    let titles = versions::other_titles(catalog, reference, progress)?;
+    let (games, fields, titles) = catalog.fill_from_databases(&found, &titles)?;
+    Ok(Filled { games, fields, titles })
 }
 
 /// What the databases say of the empty details of the games, or only of `only`.
@@ -57,7 +65,7 @@ pub fn find(
     only: Option<&[i64]>,
     progress: &dyn Progress,
 ) -> Result<Vec<Found>> {
-    let mut games = catalog.unfilled(&FIELDS)?;
+    let mut games = catalog.unfilled(&[&FIELDS[..], &OF_SETS].concat())?;
     if let Some(only) = only {
         let only: std::collections::HashSet<&i64> = only.iter().collect();
         games.retain(|game| only.contains(&game.release));
@@ -68,6 +76,16 @@ pub fn find(
         let release = game.release;
         let mut said = said_of(reference, game, &order)?;
         said.retain(|field, _| game.empty.contains(field));
+        if let Some(given) = said.get_mut(&Field::Revision) {
+            if versions::is_another_set(catalog, reference, game)? {
+                given.iter_mut().for_each(|said| said.value.push_str(", by file name"));
+            }
+        } else if !has_sets(&game.system) && game.empty.contains(&Field::Revision) {
+            let version = versions::of_game(game).map(|(database, value)| {
+                (Field::Revision, vec![Said { database, value, source: None, place: None }])
+            });
+            said.extend(version);
+        }
         if said.is_empty() {
             return Ok(());
         }
@@ -76,7 +94,9 @@ pub fn find(
             // One that the person deleted fills nothing. It stays with the others for its Undo.
             let gone = take_removed(field, &mut said, &removed);
             if !said.is_empty() {
-                best_details::sort(field, &mut said);
+                if FIELDS.contains(&field) {
+                    best_details::sort(field, &mut said);
+                }
                 let values = said.into_iter().chain(gone).map(|said| (said.database, said.value));
                 found.push(Found { release, field, values: values.collect() });
             }
@@ -171,7 +191,7 @@ pub fn offer(catalog: &Catalog, reference: &Reference, progress: &dyn Progress) 
         .collect();
     let asked = catalog.offer_better(&questions)?;
     let games: HashSet<&i64> = asked.iter().collect();
-    Ok(Filled { games: games.len(), fields: asked.len() })
+    Ok(Filled { games: games.len(), fields: asked.len(), titles: 0 })
 }
 
 fn for_each(
@@ -196,17 +216,22 @@ fn said_of(
     order: &[String],
 ) -> Result<BTreeMap<Field, Vec<Said>>> {
     let mut all: BTreeMap<Field, Vec<Said>> = BTreeMap::new();
-    let name = match has_sets(&game.system) {
-        true => Some(file_stem(&game.file)),
-        false => game.entry.as_deref(),
+    let is_set = has_sets(&game.system);
+    let name = match is_set {
+        true => Some(versions::set_of(&game.file)),
+        false => game.recognised.as_ref().map(|known| known.entry.clone()),
     };
     let Some(name) = name else { return Ok(all) };
-    for detail in reference.details(&game.system, &[name])? {
-        if let Some((field, value)) = value_of(&detail.key, &detail.value) {
+    for detail in reference.details(&game.system, &[&name])? {
+        let given = match is_set && detail.key == DESCRIPTION {
+            true => versions::of_set(&detail.value),
+            false => value_of(&detail.key, &detail.value).into_iter().collect(),
+        };
+        for (field, value) in given {
             all.entry(field).or_default().push(Said {
                 source: source_of(&detail.list, &detail.key),
                 place: order.iter().position(|id| *id == detail.id),
-                database: detail.database,
+                database: detail.database.clone(),
                 value,
             });
         }
