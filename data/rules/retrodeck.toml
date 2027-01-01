@@ -95,4 +95,4 @@ last_played = { name = "lastplayed" }
 emulator = { name = "altemulator", changed = "only an emulator that RetroDECK lists for the console is used, and not for games in subfolders" }
 
 [[detect]]
-all = ["retrodeck/ES-DE", "retrodeck/roms", "retrodeck/bios"]
+all = ["retrodeck/ES-DE", "retrodeck/roms"]

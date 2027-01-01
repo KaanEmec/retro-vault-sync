@@ -100,7 +100,9 @@ pub fn inspect_destination(app: &App, path: PathBuf) -> Result<Destination> {
         let root = found.first().map(|first| first.root.clone());
         detect::choose(found, |one| !one.targets.is_empty() && Some(&one.root) == root.as_ref())
     });
-    let found = found.filter(|(found, _)| found.product != "folders");
+    // Folders and lists without a launcher leave the choice to the person.
+    let found =
+        found.filter(|(found, _)| !["folders", "gamelists"].contains(&found.product.as_str()));
     let unsupported = found.as_ref().filter(|(found, _)| found.targets.is_empty());
     let unsupported = unsupported.map(|(found, _)| {
         let is_ready_made = rules::all().iter().any(|t| t.never_into.contains(&found.product));

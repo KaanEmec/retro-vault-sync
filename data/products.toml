@@ -146,10 +146,6 @@ inside = ["emudeck", "retrodeck"]
 places = ["Emulation"]
 
 [[product.sign]]
-all = ["ES-DE/gamelists"]
-version = "3.0 or later"
-
-[[product.sign]]
 all = [".emulationstation/settings/es_settings.xml"]
 version = "before 3.0"
 
